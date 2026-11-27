@@ -39,7 +39,9 @@ function extractFirstLine(element) {
   const clone = element.cloneNode(true);
 
   // Remove common visually-hidden / screen-reader-only elements (crucial for Gemini's "You said")
-  const hiddenSelectors = ['.sr-only', '.visually-hidden', '.v-off-screen', '[aria-hidden="true"]'];
+  // .cdk-visually-hidden: Angular CDK screen-reader text. Gemini (2026) puts an
+  // h5.cdk-visually-hidden containing "You said <full prompt>" inside the bubble.
+  const hiddenSelectors = ['.sr-only', '.visually-hidden', '.v-off-screen', '.cdk-visually-hidden', '[aria-hidden="true"]'];
   hiddenSelectors.forEach(sel => {
     clone.querySelectorAll(sel).forEach(n => n.remove());
   });
@@ -47,9 +49,13 @@ function extractFirstLine(element) {
   // Explicitly remove <script> and <style> tags. Since clone is unattached, innerText doesn't natively hide them.
   clone.querySelectorAll('script, style, noscript, svg').forEach(n => n.remove());
 
-  // innerText on an unattached DOM node might not fully compute CSS visibility,
-  // but removing the specific hidden classes manually covers most cases like Gemini.
-  const text = clone.innerText || clone.textContent || '';
+  // A detached clone has no layout, so innerText degrades to textContent and block
+  // boundaries produce no line breaks ("<p>a</p><p>b</p>" → "ab"). Mark them explicitly
+  // so multi-paragraph prompts still yield a real first line.
+  clone.querySelectorAll('br').forEach(n => n.replaceWith('\n'));
+  clone.querySelectorAll('p, div, li, h1, h2, h3, h4, h5, h6, pre, blockquote, tr').forEach(n => n.append('\n'));
+
+  const text = clone.textContent || '';
   if (!text) return null;
 
   const lines = text.split('\n');

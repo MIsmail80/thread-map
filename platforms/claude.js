@@ -79,6 +79,12 @@ window.ThreadMapPlatforms.claude = {
     },
 
     getMessageId(el) {
+        // Each message row carries a stable UUID (data-turn-key). Prefer it: the React
+        // ids found further up (e.g. "_r_ts_") change when the virtualized transcript
+        // re-mounts a message, which produced duplicate TOC items.
+        const turnKey = el.closest?.('[data-turn-key]')?.getAttribute('data-turn-key');
+        if (turnKey) return 'claude-' + turnKey;
+
         const idAttrs = ['data-message-id', 'data-id', 'data-testid'];
         for (const attr of idAttrs) {
             const val = el.getAttribute(attr);
@@ -96,6 +102,13 @@ window.ThreadMapPlatforms.claude = {
             depth++;
         }
         return null;
+    },
+
+    /** Position in the conversation: the transcript rows carry aria-posinset ("Message 13 of 16"). */
+    getOrderKey(el) {
+        const row = el.closest?.('[aria-posinset]');
+        const n = row ? parseInt(row.getAttribute('aria-posinset'), 10) : NaN;
+        return Number.isFinite(n) ? n : null;
     },
 
     getScrollTarget(el) {

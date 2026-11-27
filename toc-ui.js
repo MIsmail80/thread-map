@@ -123,6 +123,12 @@ let scrollObserver = null;
 /** @type {Map<Element, HTMLElement>} Map of message elements to their TOC item buttons */
 let messageToTOCItemMap = new Map();
 
+/** message id -> { id, element, li, btn } for items currently in the list */
+let tocItemsById = new Map();
+
+/** <li> -> its item record (lets list order be mapped back to message elements) */
+let tocItemRecords = new WeakMap();
+
 /** @type {Set<Element>} Currently intersecting messages */
 let currentlyIntersecting = new Set();
 
@@ -249,6 +255,7 @@ function destroyPanel() {
         scrollObserver = null;
     }
     messageToTOCItemMap.clear();
+    tocItemsById.clear();
     currentlyIntersecting.clear();
 
     if (hostElement && hostElement.parentNode) {
@@ -789,6 +796,7 @@ function renderTOC(items) {
         scrollObserver.disconnect();
     }
     messageToTOCItemMap.clear();
+    tocItemsById.clear();
     currentlyIntersecting.clear();
 
     if (items.length === 0) {
@@ -832,28 +840,201 @@ function renderTOC(items) {
 function addTOCItem(item, index) {
     if (!tocListElement) return;
 
+    // Same message seen again (re-mounted by a virtualized transcript): re-bind, don't duplicate.
+    const existing = item.id != null ? tocItemsById.get(item.id) : null;
+    if (existing) {
+        _rebindTOCItem(existing, item.element);
+        return;
+    }
+
     _hideEmptyState();
 
     const li = _createTOCItem(item, index);
-    tocListElement.appendChild(li);
+    _insertInConversationOrder(tocItemRecords.get(li));
 
     if (item.element) {
-        if (!scrollObserver) {
-            scrollObserver = new IntersectionObserver(_handleScrollIntersection, {
-                root: null,
-                rootMargin: '10% 0px 10% 0px',
-                threshold: 0
-            });
-        }
-        scrollObserver.observe(item.element);
         const btn = li.querySelector('.toc-item-btn');
-        if (btn) messageToTOCItemMap.set(item.element, btn);
+        _observeTOCTarget(item.element, btn);
     }
 
     // Evaluate global list direction as new items arrive
     if (getSetting('autoDetectDirection')) {
         _autoDetectDirection();
     }
+}
+
+/**
+ * Inserts an item so the list follows conversation order, not discovery order.
+ * Virtualized transcripts reveal prompts lazily and keep only a window of turns
+ * mounted, so plain DOM comparison is not always possible. See _comesBefore().
+ */
+function _insertInConversationOrder(record) {
+    record.orderKey = _orderKeyOf(record.element);
+    record.offset = _absoluteOffset(record.element);
+    let next = null;
+    for (const other of tocListElement.children) {
+        const otherRecord = tocItemRecords.get(other);
+        if (otherRecord && otherRecord !== record && _comesBefore(record, otherRecord)) {
+            next = other;
+            break;
+        }
+    }
+    if (next) tocListElement.insertBefore(record.li, next);
+    else tocListElement.appendChild(record.li);
+    _renumberTOCItems();
+}
+
+/**
+ * Ordering, most reliable first:
+ * 1. DOM order when both messages are mounted (exact);
+ * 2. a platform order key (Claude aria-posinset, Gemini turn index);
+ * 3. their last known offsets inside the scroller (spacer estimates keep relative order).
+ */
+function _comesBefore(a, b) {
+    const ae = a.element, be = b.element;
+    if (ae && be && ae.isConnected && be.isConnected) {
+        return !!(ae.compareDocumentPosition(be) & Node.DOCUMENT_POSITION_FOLLOWING);
+    }
+    if (a.orderKey != null && b.orderKey != null) return a.orderKey < b.orderKey;
+    if (a.offset != null && b.offset != null) return a.offset < b.offset;
+    return false;
+}
+
+function _orderKeyOf(element) {
+    const platform = _currentPanelPlatform;
+    if (!element || !platform || typeof platform.getOrderKey !== 'function') return null;
+    const key = platform.getOrderKey(element);
+    return Number.isFinite(key) ? key : null;
+}
+
+/** Offset of an element from the top of its scroll container's content. */
+function _absoluteOffset(el) {
+    if (!el || !el.isConnected) return null;
+    const scroller = _findScrollParent(el);
+    const isDocument = scroller === document.scrollingElement || scroller === document.documentElement;
+    const scrollerTop = isDocument ? 0 : scroller.getBoundingClientRect().top;
+    return el.getBoundingClientRect().top - scrollerTop + scroller.scrollTop;
+}
+
+/** Rewrites the visible 1-based numbers to match list order. */
+function _renumberTOCItems() {
+    Array.from(tocListElement.children).forEach((li, i) => {
+        const num = li.querySelector('.toc-item-number');
+        if (num) num.textContent = `${i + 1}.`;
+    });
+}
+
+function _observeTOCTarget(element, btn) {
+    if (!scrollObserver) {
+        scrollObserver = new IntersectionObserver(_handleScrollIntersection, {
+            root: null,
+            rootMargin: '10% 0px 10% 0px',
+            threshold: 0
+        });
+    }
+    scrollObserver.observe(element);
+    if (btn) messageToTOCItemMap.set(element, btn);
+}
+
+/** Points an existing item at a new (re-mounted) element. */
+function _rebindTOCItem(record, element) {
+    if (!element || record.element === element) return;
+    if (record.element) {
+        if (scrollObserver) scrollObserver.unobserve(record.element);
+        messageToTOCItemMap.delete(record.element);
+        currentlyIntersecting.delete(record.element);
+    }
+    record.element = element;
+    _observeTOCTarget(element, record.btn);
+    record.offset = _absoluteOffset(element);
+    if (record.orderKey == null) record.orderKey = _orderKeyOf(element);
+}
+
+/** Nearest scrollable ancestor (the transcript scroller), or the document scroller. */
+function _findScrollParent(el) {
+    let node = el && el.parentElement;
+    while (node && node !== document.body && node !== document.documentElement) {
+        const overflowY = getComputedStyle(node).overflowY;
+        if ((overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') &&
+            node.scrollHeight > node.clientHeight) {
+            return node;
+        }
+        node = node.parentElement;
+    }
+    return document.scrollingElement || document.documentElement;
+}
+
+const SEEK_STEP_MS = 150;
+const SEEK_MAX_STEPS = 60;
+
+/** Scrolls to an item's message, first re-mounting it if the site virtualized it away. */
+function _scrollToRecord(record) {
+    if (record.element && record.element.isConnected) {
+        _scrollToMessage(record.element);
+        return;
+    }
+    _seekUnmountedRecord(record);
+}
+
+/**
+ * ChatGPT and Claude only keep a window of turns in the DOM, and the space for the
+ * rest is an estimate, so a remembered pixel offset is not reliable. Instead, use
+ * list order: the target is above or below the turns that are mounted now. Scroll
+ * that way, rescan (which re-binds the record via message-updated) and halve the
+ * stride on overshoot, until the target is mounted.
+ */
+function _seekUnmountedRecord(record) {
+    const items = Array.from(tocListElement ? tocListElement.children : []);
+    const targetIndex = items.indexOf(record.li);
+    const anchor = items.map(li => tocItemRecords.get(li)?.element).find(el => el && el.isConnected);
+    if (targetIndex < 0 || !anchor) {
+        _scrollToMessage(record.element); // logs "message structure changed"
+        return;
+    }
+    const scroller = _findScrollParent(anchor);
+    let stride = scroller.clientHeight * 2;
+    let lastDirection = 0;
+    let steps = 0;
+
+    const step = () => {
+        if (window.ThreadMapMessageStream) window.ThreadMapMessageStream.fullRescan();
+        if (record.element && record.element.isConnected) {
+            _scrollToMessage(record.element);
+            return;
+        }
+        if (++steps > SEEK_MAX_STEPS) {
+            console.warn('ThreadMap: could not bring the message back into view');
+            return;
+        }
+
+        const mountedIndexes = items
+            .map((li, i) => (tocItemRecords.get(li)?.element?.isConnected ? i : -1))
+            .filter(i => i >= 0);
+        const anyAfter = mountedIndexes.some(i => i > targetIndex);
+        const anyBefore = mountedIndexes.some(i => i < targetIndex);
+        const direction = anyAfter && !anyBefore ? -1 : (anyBefore && !anyAfter ? 1 : (lastDirection || -1));
+
+        if (lastDirection && direction !== lastDirection) {
+            stride = Math.max(stride / 2, scroller.clientHeight * 0.5);
+        }
+        lastDirection = direction;
+
+        const before = scroller.scrollTop;
+        scroller.scrollBy({ top: direction * stride, behavior: 'instant' });
+        if (scroller.scrollTop === before && !(anyAfter && anyBefore)) {
+            console.warn('ThreadMap: could not bring the message back into view');
+            return;
+        }
+        setTimeout(step, SEEK_STEP_MS);
+    };
+    step();
+}
+
+/** Connected message elements in TOC list order. */
+function _orderedTOCTargets() {
+    return Array.from(tocListElement ? tocListElement.children : [])
+        .map(li => tocItemRecords.get(li)?.element)
+        .filter(el => el && el.isConnected && messageToTOCItemMap.has(el));
 }
 
 /**
@@ -868,6 +1049,7 @@ function clearTOC() {
         scrollObserver.disconnect();
     }
     messageToTOCItemMap.clear();
+    tocItemsById.clear();
     currentlyIntersecting.clear();
 
     if (progressIndicatorElement) progressIndicatorElement.textContent = '';
@@ -904,12 +1086,16 @@ function _createTOCItem(item, number) {
     btn.appendChild(numSpan);
     btn.appendChild(labelSpan);
 
-    // Click handler: smooth scroll + highlight
+    // The record's element can be swapped later (_rebindTOCItem), so the
+    // click handler reads it at click time.
+    const record = { id: item.id, element: item.element, li, btn };
     btn.addEventListener('click', () => {
-        _scrollToMessage(item.element);
+        _scrollToRecord(record);
     });
 
     li.appendChild(btn);
+    tocItemRecords.set(li, record);
+    if (item.id != null) tocItemsById.set(item.id, record);
     return li;
 }
 
@@ -941,7 +1127,7 @@ function _updateActiveHighlight() {
     let bestTarget = null;
 
     if (currentlyIntersecting.size === 0) {
-        const allTargets = Array.from(messageToTOCItemMap.keys());
+        const allTargets = _orderedTOCTargets();
         if (allTargets.length === 0) {
             if (progressIndicatorElement) progressIndicatorElement.textContent = '';
             return;

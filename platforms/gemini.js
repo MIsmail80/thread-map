@@ -8,6 +8,9 @@ window.ThreadMapPlatforms.gemini = {
     name: 'Gemini',
     capabilities: {},
 
+    /** "New chat" on /app (incl. temporary chats) swaps the transcript without a URL change. */
+    mayReplaceConversationInPlace: true,
+
     getRootContainer() {
         // Gemini has custom app layout tags
         return document.querySelector('chat-window') || document.body;
@@ -71,7 +74,24 @@ window.ThreadMapPlatforms.gemini = {
             }
         }
 
-        return Array.from(new Set(messages));
+        messages = Array.from(new Set(messages));
+        // The selector list matches both <user-query> and its inner .query-text;
+        // keep only the outermost match so one prompt yields one element.
+        messages = messages.filter(m => !messages.some(o => o !== m && o.contains(m)));
+        // Skip Gemini's optimistic placeholder turn (id="user-query-content-undefined");
+        // it is replaced by the final turn element, which is picked up when inserted.
+        return messages.filter(m => !this._isPendingTurn(m));
+    },
+
+    /** Returns the per-turn content element of a prompt, if present. */
+    _turnContentEl(el) {
+        const query = el.closest?.('user-query') || (el.matches?.('user-query') ? el : null);
+        return query?.querySelector('[id^="user-query-content-"]') || null;
+    },
+
+    _isPendingTurn(el) {
+        const contentEl = this._turnContentEl(el);
+        return !!contentEl && !/^user-query-content-\d+$/.test(contentEl.id);
     },
 
     getMessageText(el) {
@@ -79,6 +99,17 @@ window.ThreadMapPlatforms.gemini = {
     },
 
     getMessageId(el) {
+        // Gemini (2026) gives each prompt's content element a per-turn id
+        // (id="user-query-content-<n>"). Resolve it from the enclosing <user-query>
+        // so nested matches (.query-text) map to the same id.
+        const contentEl = this._turnContentEl(el);
+        // Index + text hash: the index keeps identical prompts distinct; the hash keeps a
+        // renumbered turn (unverified: lazily loaded history) from inheriting another's item.
+        if (contentEl && /^user-query-content-\d+$/.test(contentEl.id)) {
+            const text = (this.getMessageText(el) || '').slice(0, 100);
+            return 'gemini-' + contentEl.id + '-' + simpleHash(text);
+        }
+
         const idAttrs = ['data-message-id', 'data-query-id', 'data-turn-id'];
 
         let current = el;
@@ -102,6 +133,12 @@ window.ThreadMapPlatforms.gemini = {
             depth++;
         }
         return null;
+    },
+
+    /** Turn index from id="user-query-content-<n>". */
+    getOrderKey(el) {
+        const m = this._turnContentEl(el)?.id.match(/^user-query-content-(\d+)$/);
+        return m ? parseInt(m[1], 10) : null;
     },
 
     getScrollTarget(el) {

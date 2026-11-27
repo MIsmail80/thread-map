@@ -18,6 +18,7 @@ window.ThreadMapRoleStrategy = {
         const results = [];
         const selectors = [
             '[data-message-author-role="user"]',
+            '[data-message-role="user"]', // ChatGPT transcript markup (2026): li[data-message-role="user"][id=<uuid>]
             '[data-author="user"]',
             '[data-testid="user-message"]',
             '.user-message' // Generic fallback for robust checking

@@ -8,6 +8,7 @@
 
 window.ThreadMapMessageStream = {
     _seenMessageIds: new Set(),
+    _messages: [],
     _platformAdapter: null,
 
     /**
@@ -57,9 +58,26 @@ window.ThreadMapMessageStream = {
      * @param {MessageModel} message 
      */
     _handleNewMessage(message) {
+        // Observer batches are processed after a debounce; on virtualized transcripts a
+        // node can already be unmounted again by then. A detached element can't be
+        // placed in conversation order or scrolled to, so wait until it is mounted again.
+        if (message.element && message.element.isConnected === false) return;
+
         if (!this._seenMessageIds.has(message.id)) {
             this._seenMessageIds.add(message.id);
+            this._messages.push(message);
             window.ThreadMapEventBus.emit("message-added", message);
+            return;
+        }
+
+        // Virtualized transcripts (Claude, ChatGPT) unmount and later re-mount turns.
+        // A known id arriving with a different element means the old element is gone:
+        // swap it in so the TOC item scrolls to the live node again.
+        const idx = this._messages.findIndex(m => m.id === message.id);
+        const known = idx >= 0 ? this._messages[idx] : null;
+        if (known && known.element !== message.element && !known.element.isConnected) {
+            this._messages[idx] = message;
+            window.ThreadMapEventBus.emit("message-updated", message);
         }
     },
 
@@ -68,5 +86,17 @@ window.ThreadMapMessageStream = {
      */
     reset() {
         this._seenMessageIds.clear();
+        this._messages = [];
+    },
+
+    /**
+     * Messages emitted since the last reset, in emission order.
+     * Used by detectTextDirection() so it doesn't rescan the DOM per item.
+     * @returns {MessageModel[]}
+     */
+    getMessages() {
+        return this._messages.slice();
     }
 };
+
+if (typeof module !== "undefined" && module.exports) { module.exports = { MessageStream: window.ThreadMapMessageStream }; }

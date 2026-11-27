@@ -10,6 +10,9 @@ window.ThreadMapObserver = {
     _observer: null,
     _platformAdapter: null,
     _fallbackTimerId: null,
+    _maxWaitTimerId: null,
+    _debounceMs: 250,
+    _maxWaitMs: 1000,
 
     /**
      * Start observing the chat container.
@@ -34,9 +37,19 @@ window.ThreadMapObserver = {
             }
         };
 
-        const debounceProcess = (typeof debounce === 'function')
-            ? debounce(processAccumulated, 250)
-            : processAccumulated;
+        // Debounce bursts, but never postpone longer than _maxWaitMs: pages that
+        // mutate continuously (ChatGPT's virtualized transcript, streaming responses)
+        // would otherwise starve a plain debounce and new prompts would not appear.
+        const flush = () => {
+            clearTimeout(this._maxWaitTimerId);
+            this._maxWaitTimerId = null;
+            processAccumulated();
+        };
+        const debounced = (typeof debounce === 'function') ? debounce(flush, this._debounceMs) : flush;
+        const debounceProcess = () => {
+            debounced();
+            if (!this._maxWaitTimerId) this._maxWaitTimerId = setTimeout(flush, this._maxWaitMs);
+        };
 
         this._observer = new MutationObserver((mutations) => {
             let hasAdded = false;
@@ -72,6 +85,8 @@ window.ThreadMapObserver = {
             this._observer.disconnect();
             this._observer = null;
         }
+        clearTimeout(this._maxWaitTimerId);
+        this._maxWaitTimerId = null;
         this._clearFallbackTimer();
         this._platformAdapter = null;
     },
