@@ -72,6 +72,16 @@ describe('content bundle', () => {
                <div data-user-message-bubble="true"><div>Hello bundle</div></div></div></div></main>`);
         await wait(1200);
         expect(w.document.getElementById('threadmap-toc-host')).not.toBeNull();
+        const st = w.__threadMap.state();
+        expect(st).toMatchObject({ isActive: true, platform: 'chatgpt', chatId: '6b08a46a-c7d4', panelMounted: true });
+        expect(st.items.map(i => [i.id, i.label, i.connected])).toEqual([['m1', 'Hello bundle', true]]);
+
+        // A prompt added later is picked up by the observer (live-add path).
+        w.document.querySelector('main').insertAdjacentHTML('beforeend',
+            `<div data-turn-key="t2"><div data-chatgpt-search-message-ids="m2">
+               <div data-user-message-bubble="true"><div>Second prompt</div></div></div></div>`);
+        await wait(600);
+        expect(w.__threadMap.state().items.map(i => i.label)).toEqual(['Hello bundle', 'Second prompt']);
 
         // Simulate an extension update: the old content script's context is invalidated.
         w.chrome.runtime.id = undefined;

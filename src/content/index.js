@@ -25,6 +25,7 @@ import { MessageStream } from '../core/message-stream.js';
 import { Observer } from '../observer/optimized-observer.js';
 import { detectPlatform } from '../platforms/registry.js';
 import { createPanel, destroyPanel, renderTOC, addTOCItem, handleSettingChange } from '../ui/index.js';
+import { installDebugHook } from './debug-hook.js';
 
 const INIT_DELAY_MS = 800;
 const MAX_INIT_RETRIES = 30;
@@ -69,6 +70,8 @@ function main() {
         console.warn('ThreadMap: No supported platform detected on this page.');
         return;
     }
+
+    installDebugHook(() => ({ isActive, chatId: currentChatId, platform: currentPlatform }));
 
     loadSettings().then(() => {
         _lastAppliedSettings = { ...getAllSettings() };

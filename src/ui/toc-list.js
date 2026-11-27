@@ -128,9 +128,37 @@ export function addTOCItem(item, index) {
     }
 }
 
-/** Number of items currently listed. */
-export function getItemCount() {
-    return ui.listElement ? ui.listElement.children.length : 0;
+/**
+ * Read-only view of the list, in list order (diagnostics / live test harness).
+ * @returns {Array<{n: number, id: string, label: string, connected: boolean, active: boolean, hidden: boolean}>}
+ */
+export function getItemsSnapshot() {
+    return Array.from(ui.listElement ? ui.listElement.children : []).map((li, i) => {
+        const record = tocItemRecords.get(li);
+        return {
+            n: i + 1,
+            id: record?.id ?? null,
+            label: li.querySelector('.toc-item-label')?.textContent ?? '',
+            connected: !!record?.element?.isConnected,
+            active: !!record?.btn?.classList.contains('active'),
+            hidden: li.style.display === 'none',
+        };
+    });
+}
+
+/** The message element an item points at (diagnostics / live test harness). */
+export function getItemElement(index) {
+    const li = ui.listElement?.children[index];
+    return li ? tocItemRecords.get(li)?.element ?? null : null;
+}
+
+/** Clicks an item as the user would (diagnostics / live test harness). */
+export function clickItem(index) {
+    const li = ui.listElement?.children[index];
+    const record = li ? tocItemRecords.get(li) : null;
+    if (!record) return false;
+    record.btn.click();
+    return true;
 }
 
 /**
