@@ -28,8 +28,6 @@
 - **100% Private & Local:** All processing happens locally in your browser. No data is sent to external servers. Zero telemetry.
 - **Keyboard Shortcut:** Quickly toggle the panel with `Alt + T` from anywhere on the page.
 
-[➡️ Read the full, detailed features list](artfacts/FEATURES.md)
-
 ---
 
 ## 🚀 Installation
@@ -42,24 +40,33 @@
    ```bash
    git clone https://github.com/MIsmail80/thread-map.git
    ```
-2. Open Google Chrome and navigate to `chrome://extensions/`.
-3. Enable **Developer mode** using the toggle in the top right corner.
-4. Click the **Load unpacked** button and select the cloned `ThreadMap` directory (the folder containing `manifest.json`).
-5. Open ChatGPT, Claude, or Gemini to see Thread Map in action!
+2. Build it (requires Node.js 20+):
+   ```bash
+   npm install
+   npm run build
+   ```
+3. Open Google Chrome and navigate to `chrome://extensions/`.
+4. Enable **Developer mode** using the toggle in the top right corner.
+5. Click **Load unpacked** and select the generated **`dist/`** folder (not the repository root).
+6. Open ChatGPT, Claude, or Gemini to see Thread Map in action!
 
 ---
 
 ## ⚙️ How It Works
 
-Thread Map inspects the host page using a lightweight content script. It leverages an optimized `MutationObserver` to watch the DOM for user messages. Messages are deduplicated, normalized across different AI platforms, and rendered into an interactive UI.
-
-The UI is completely isolated within a **Shadow DOM**, ensuring the extension's styles do not interfere with the host website, and vice-versa. 
+Thread Map runs one bundled content script on the supported sites. A `MutationObserver` watches the conversation, a small per-site **spec** says which elements are your prompts, and the prompts are de-duplicated, ordered and rendered into a panel isolated in a closed **Shadow DOM**, so the extension's styles and the site's styles never interfere.
 
 ### Architecture Highlights
-- **Decoupled Modular Design:** Code is cleanly separated across logical boundaries (`/core`, `/models`, `/observer`, `/platforms`).
-- **Event-Driven:** Utilizes a custom `EventBus` to synchronize the UI dynamically without tightly coupled components.
-- **Optimized Performance:** Uses debounced observers, idempotent panel creation, and intelligent SPA (Single Page Application) navigation detection to ensure zero impact on page performance, even in extremely long chats.
-- **Tested Core:** A robust unit testing suite ensures core logic stays reliable.
+- **Declarative platform specs:** each site (`src/platforms/chatgpt.js`, `claude.js`, `gemini.js`) is data plus a few small functions, run by one engine. A site redesign is usually a selector change.
+- **Built for virtualized transcripts:** stable per-message ids, conversation-order insertion and re-binding when a site re-mounts a prompt.
+- **Bundled with esbuild:** ES modules in `src/` are bundled into a single content script; no global-scope coupling between files.
+- **No fingerprinting surface:** no `web_accessible_resources`; CSS and logo are bundled.
+- **Tested:** unit and regression tests (captured live markup), a bundle smoke test, and a live harness for a real signed-in browser.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the module map and how to fix or add a platform.
+
+### Known limitation
+ChatGPT and Claude keep only the part of a long conversation that is near the viewport in the page. Thread Map reads the page only (it never calls the sites' APIs), so in very long conversations prompts that have never been scrolled into view are not listed yet; they appear, in order, as you scroll.
 
 ---
 
@@ -71,14 +78,15 @@ Thread Map provides best-in-class internationalization. It intelligently detects
 
 ## 🛠️ Development
 
-### Prerequisites
-- Node.js (for running tests)
+Prerequisites: Node.js 20+.
 
-### Running Tests
-The project uses `Vitest` for testing its core utilities, normalizers, and strategies.
 ```bash
 npm install
-npm run test
+npm run build      # bundle into dist/ (load this folder unpacked)
+npm run watch      # rebuild on change
+npm test           # unit, regression and bundle tests (vitest + jsdom)
+npm run check      # tests + build
+npm run e2e        # live harness against your own signed-in Chrome (see docs/E2E-CHECKLIST.md)
 ```
 
 ---
