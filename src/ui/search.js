@@ -3,6 +3,7 @@
  */
 
 import { ui } from './state.js';
+import { isToggleShortcut, togglePanel } from './panel.js';
 
 /** Builds the search input field (ui.searchContainerElement). */
 export function buildSearchField() {
@@ -46,6 +47,12 @@ export function buildSearchField() {
     const stopPropagationFn = (e) => e.stopPropagation();
     input.addEventListener('keydown', (e) => {
         e.stopPropagation(); // Stop all keydowns from reaching the host page
+        // …which also hides them from our own document-level Alt+T listener (N12).
+        if (isToggleShortcut(e)) {
+            e.preventDefault();
+            togglePanel();
+            return;
+        }
         if (e.key === 'Escape') {
             if (input.value.length > 0) {
                 input.value = '';

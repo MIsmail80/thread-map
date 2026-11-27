@@ -140,3 +140,36 @@ describe('clear and search', () => {
         expect(ui.searchNoResultsElement.style.display).toBe('block');
     });
 });
+
+describe('keyboard (N12)', () => {
+    const altT = () => new KeyboardEvent('keydown', { altKey: true, code: 'KeyT', key: 't', bubbles: true, cancelable: true });
+
+    it('Alt+T toggles the panel from the page', () => {
+        document.body.dispatchEvent(altT());
+        expect(ui.panelElement.classList.contains('open')).toBe(true);
+        document.body.dispatchEvent(altT());
+        expect(ui.panelElement.classList.contains('open')).toBe(false);
+    });
+
+    it('Alt+T still toggles while the search box has focus, and the page never sees it', () => {
+        let pageSaw = 0;
+        const pageListener = () => pageSaw++;
+        document.addEventListener('keydown', pageListener);
+        ui.panelElement.classList.add('open');
+        const e = altT();
+        ui.searchInputElement.dispatchEvent(e);
+        expect(ui.panelElement.classList.contains('open')).toBe(false);
+        expect(e.defaultPrevented).toBe(true);
+        expect(pageSaw).toBe(0);
+        document.removeEventListener('keydown', pageListener);
+    });
+
+    it('other keys typed in the search box do not reach the page', () => {
+        let pageSaw = 0;
+        const pageListener = () => pageSaw++;
+        document.addEventListener('keydown', pageListener);
+        ui.searchInputElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+        expect(pageSaw).toBe(0);
+        document.removeEventListener('keydown', pageListener);
+    });
+});
