@@ -7,7 +7,6 @@
  */
 
 import { MessageStream } from '../core/message-stream.js';
-import { eventBus } from '../core/event-bus.js';
 import { debounce } from '../utils.js';
 
 
@@ -26,7 +25,7 @@ export const Observer = {
         if (this._observer) this.stop();
         this._platformAdapter = platformAdapter;
 
-        const container = platformAdapter.getRootContainer();
+        const container = platformAdapter.rootContainer();
         if (!container) {
             console.warn("ThreadMap: Cannot find root container to observe.");
             return;
@@ -105,8 +104,6 @@ export const Observer = {
         this._fallbackTimerId = setTimeout(() => {
             if (MessageStream._seenMessageIds.size === 0) {
                 console.warn("ThreadMap: message detection failed. The DOM may have changed or the conversation is empty.");
-                // Optionally emit a diagnostic event here
-                eventBus.emit("diagnostic", { type: 'detection_failed' });
             }
         }, 10000);
     },

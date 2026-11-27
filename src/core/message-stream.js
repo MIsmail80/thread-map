@@ -7,7 +7,6 @@
  */
 
 import { eventBus } from './event-bus.js';
-import { MessageNormalizer } from './message-normalizer.js';
 
 
 export const MessageStream = {
@@ -31,10 +30,7 @@ export const MessageStream = {
     processNodes(nodes) {
         if (!this._platformAdapter) return;
 
-        // The platform adapter is responsible for running the detection strategies
-        // on these nodes (or globally if full scan) and returning normalized models.
-        // For processing specific nodes, we call a targeted function on the adapter if available.
-        const normalizedMessages = this._platformAdapter.processAddedNodes(nodes);
+        const normalizedMessages = this._platformAdapter.toMessages(nodes);
 
         for (const message of normalizedMessages) {
             this._handleNewMessage(message);
@@ -45,12 +41,9 @@ export const MessageStream = {
      * Perform a full rescan to bootstrap initial messages or handle aggressive DOM resets.
      */
     fullRescan() {
-        if (!this._platformAdapter || !this._platformAdapter.getUserMessages) return;
+        if (!this._platformAdapter) return;
 
-        const rawElements = this._platformAdapter.getUserMessages();
-        const normalizedMessages = rawElements
-            .map(el => MessageNormalizer.normalize(el, this._platformAdapter, "user"))
-            .filter(msg => msg !== null);
+        const normalizedMessages = this._platformAdapter.toMessages();
 
         for (const message of normalizedMessages) {
             this._handleNewMessage(message);
@@ -59,7 +52,7 @@ export const MessageStream = {
 
     /**
      * Internal handler to check deduplication and emit the event.
-     * @param {MessageModel} message 
+     * @param {{id: string, text: string, element: HTMLElement}} message
      */
     _handleNewMessage(message) {
         // Observer batches are processed after a debounce; on virtualized transcripts a
@@ -96,7 +89,7 @@ export const MessageStream = {
     /**
      * Messages emitted since the last reset, in emission order.
      * Used by detectTextDirection() so it doesn't rescan the DOM per item.
-     * @returns {MessageModel[]}
+     * @returns {Array<{id: string, text: string, element: HTMLElement}>}
      */
     getMessages() {
         return this._messages.slice();

@@ -6,10 +6,15 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { extractFirstLine } from '../../src/utils.js';
 import { eventBus } from '../../src/core/event-bus.js';
-import { ChatGPTAdapter } from '../../src/platforms/chatgpt.js';
-import { GeminiAdapter } from '../../src/platforms/gemini.js';
+import { createPlatform } from '../../src/platforms/engine.js';
+import { chatgptSpec } from '../../src/platforms/chatgpt.js';
+import { claudeSpec } from '../../src/platforms/claude.js';
+import { geminiSpec } from '../../src/platforms/gemini.js';
 import { MessageStream } from '../../src/core/message-stream.js';
-import { ClaudeAdapter } from '../../src/platforms/claude.js';
+
+const ChatGPT = createPlatform(chatgptSpec);
+const Claude = createPlatform(claudeSpec);
+const Gemini = createPlatform(geminiSpec);
 
 // ChatGPT signed-out transcript markup (classes stripped)
 const CHATGPT_2026 = `
@@ -91,12 +96,11 @@ describe('extractFirstLine (live markup)', () => {
 describe('ChatGPT adapter (2026 transcript markup)', () => {
     beforeEach(() => {
         document.body.innerHTML = CHATGPT_2026;
-        ChatGPTAdapter.capabilities = { roleAttributes: true };
     });
 
     it('finds only user turns', () => {
-        const msgs = ChatGPTAdapter.getUserMessages();
-        expect(msgs.map(m => ChatGPTAdapter.getMessageId(m))).toEqual([
+        const msgs = ChatGPT.findUserTurns();
+        expect(msgs.map(m => chatgptSpec.idOf(m))).toEqual([
             '19c64709-1208-4559-b65a-6f2711353566',
             'e2ed6334-042a-4f01-8c1d-d1283a3b4ca8',
             '851fa63b-340f-4b55-b462-e31230bd704c',
@@ -104,26 +108,26 @@ describe('ChatGPT adapter (2026 transcript markup)', () => {
     });
 
     it('uses the per-turn UUID as message id, so identical prompts stay distinct', () => {
-        const [, a, b] = ChatGPTAdapter.getUserMessages();
-        expect(ChatGPTAdapter.getMessageText(a)).toBe(ChatGPTAdapter.getMessageText(b));
-        expect(ChatGPTAdapter.getMessageId(a)).not.toBe(ChatGPTAdapter.getMessageId(b));
+        const [, a, b] = ChatGPT.findUserTurns();
+        expect(chatgptSpec.textOf(a)).toBe(chatgptSpec.textOf(b));
+        expect(chatgptSpec.idOf(a)).not.toBe(chatgptSpec.idOf(b));
     });
 
     it('labels with the first line of the prompt copy', () => {
-        const [first] = ChatGPTAdapter.getUserMessages();
-        expect(ChatGPTAdapter.getMessageText(first)).toBe('Hello there');
+        const [first] = ChatGPT.findUserTurns();
+        expect(chatgptSpec.textOf(first)).toBe('Hello there');
     });
 
     it('scrolls to the turn element', () => {
         const bubble = document.querySelector('[data-user-message-copy]');
-        expect(ChatGPTAdapter.getScrollTarget(bubble).tagName).toBe('LI');
+        expect(chatgptSpec.scrollTarget(bubble).tagName).toBe('LI');
     });
 
     it('detects user turns among newly added nodes (observer path)', () => {
         const li = document.querySelectorAll('li[data-message-role="user"]')[2];
-        const found = ChatGPTAdapter._runStrategies([li.querySelector('p')]);
+        const found = ChatGPT.findUserTurns([li.querySelector('p')]);
         expect(found).toEqual([li.querySelector('[data-user-message-bubble]')]);
-        expect(ChatGPTAdapter.getMessageId(found[0])).toBe(li.id);
+        expect(chatgptSpec.idOf(found[0])).toBe(li.id);
     });
 
     it.each([
@@ -133,7 +137,7 @@ describe('ChatGPT adapter (2026 transcript markup)', () => {
         ['/', null],
     ])('getChatId(%s) → %s', (pathname, expected) => {
         window.history.replaceState({}, '', pathname);
-        expect(ChatGPTAdapter.getChatId()).toBe(expected);
+        expect(ChatGPT.chatId()).toBe(expected);
         window.history.replaceState({}, '', '/');
     });
 });
@@ -141,59 +145,56 @@ describe('ChatGPT adapter (2026 transcript markup)', () => {
 describe('ChatGPT adapter (2026 signed-in markup)', () => {
     beforeEach(() => {
         document.body.innerHTML = CHATGPT_SIGNED_IN_2026;
-        ChatGPTAdapter.capabilities = { roleAttributes: true };
     });
 
     it('finds one bubble per user prompt', () => {
-        const msgs = ChatGPTAdapter.getUserMessages();
+        const msgs = ChatGPT.findUserTurns();
         expect(msgs.length).toBe(3);
         expect(msgs.every(m => m.hasAttribute('data-user-message-bubble'))).toBe(true);
     });
 
     it('uses the message uuid as id and the prompt text as label', () => {
-        const last = ChatGPTAdapter.getUserMessages()[2];
-        expect(ChatGPTAdapter.getMessageId(last)).toBe('644b8afa-920a-49e6-bc12-f77b13872276');
-        expect(ChatGPTAdapter.getMessageText(last)).toBe('Teach me about docker run');
+        const last = ChatGPT.findUserTurns()[2];
+        expect(chatgptSpec.idOf(last)).toBe('644b8afa-920a-49e6-bc12-f77b13872276');
+        expect(chatgptSpec.textOf(last)).toBe('Teach me about docker run');
     });
 
     it('scrolls to the user unit, not the whole turn (which includes the response)', () => {
-        const target = ChatGPTAdapter.getScrollTarget(ChatGPTAdapter.getUserMessages()[0]);
+        const target = chatgptSpec.scrollTarget(ChatGPT.findUserTurns()[0]);
         expect(target.hasAttribute('data-chatgpt-search-message-ids')).toBe(true);
     });
 });
 
 describe('Claude adapter (2026 virtualized transcript)', () => {
     it('ids messages by data-turn-key, so a re-mount (new React ids) keeps the same id', () => {
-        ClaudeAdapter.capabilities = { roleAttributes: true };
         document.body.innerHTML = `<main>${claudeRow('8ca11a8c-ab23', '_r_ts_', 'This is the plan')}</main>`;
-        const before = ClaudeAdapter.getMessageId(ClaudeAdapter.getUserMessages()[0]);
+        const before = claudeSpec.idOf(Claude.findUserTurns()[0]);
         document.body.innerHTML = `<main>${claudeRow('8ca11a8c-ab23', '_r_127_', 'This is the plan')}</main>`;
-        const after = ClaudeAdapter.getMessageId(ClaudeAdapter.getUserMessages()[0]);
+        const after = claudeSpec.idOf(Claude.findUserTurns()[0]);
         expect(before).toBe('claude-8ca11a8c-ab23');
         expect(after).toBe(before);
     });
 
     it('exposes the transcript position (aria-posinset) as order key', () => {
         document.body.innerHTML = `<main>${claudeRow('aaa', '_r_1_', 'First').replace('role="article"', 'role="article" aria-posinset="3"')}</main>`;
-        const el = ClaudeAdapter.getScrollTarget(ClaudeAdapter.getUserMessages()[0]);
-        expect(ClaudeAdapter.getOrderKey(el)).toBe(3);
+        const el = claudeSpec.scrollTarget(Claude.findUserTurns()[0]);
+        expect(Claude.orderKey(el)).toBe(3);
     });
 });
 
 describe('Gemini adapter (2026 user-query markup)', () => {
     beforeEach(() => {
         document.body.innerHTML = `<chat-window>${geminiTurn(0, ['Test one'])}${geminiTurn(1, ['Test two'])}${geminiTurn(2, ['Test one'])}</chat-window>`;
-        GeminiAdapter.capabilities = { roleAttributes: false, semanticPattern: false };
     });
 
     it('returns one element per prompt (no nested .query-text duplicate)', () => {
-        const msgs = GeminiAdapter.getUserMessages();
+        const msgs = Gemini.findUserTurns();
         expect(msgs.length).toBe(3);
         expect(msgs.every(m => m.tagName === 'USER-QUERY')).toBe(true);
     });
 
     it('derives stable, distinct ids even for identical prompts', () => {
-        const ids = GeminiAdapter.getUserMessages().map(el => GeminiAdapter.getMessageId(el));
+        const ids = Gemini.findUserTurns().map(el => geminiSpec.idOf(el));
         expect(ids[0]).toMatch(/^gemini-user-query-content-0-/);
         expect(ids[1]).toMatch(/^gemini-user-query-content-1-/);
         // turn 0 and turn 2 have the same text but stay distinct
@@ -202,27 +203,27 @@ describe('Gemini adapter (2026 user-query markup)', () => {
 
     it('skips the optimistic placeholder turn (user-query-content-undefined)', () => {
         document.querySelector('chat-window').insertAdjacentHTML('beforeend', geminiTurn('undefined', ['Pending prompt']));
-        const msgs = GeminiAdapter.getUserMessages();
+        const msgs = Gemini.findUserTurns();
         expect(msgs.length).toBe(3);
-        expect(msgs.map(el => GeminiAdapter.getMessageText(el))).not.toContain('Pending prompt');
+        expect(msgs.map(el => geminiSpec.textOf(el))).not.toContain('Pending prompt');
     });
 
     it('a renumbered turn with different text does not reuse another turn\'s id', () => {
-        const a = GeminiAdapter.getMessageId(GeminiAdapter.getUserMessages()[0]); // "Test one" at index 0
+        const a = geminiSpec.idOf(Gemini.findUserTurns()[0]); // "Test one" at index 0
         document.querySelector('chat-window').innerHTML = geminiTurn(0, ['Older history prompt']);
-        const b = GeminiAdapter.getMessageId(GeminiAdapter.getUserMessages()[0]);
+        const b = geminiSpec.idOf(Gemini.findUserTurns()[0]);
         expect(b).not.toBe(a);
     });
 
     it('exposes the turn index as order key', () => {
-        const keys = GeminiAdapter.getUserMessages().map(el => GeminiAdapter.getOrderKey(el));
+        const keys = Gemini.findUserTurns().map(el => Gemini.orderKey(el));
         expect(keys).toEqual([0, 1, 2]);
     });
 
     it('maps a nested .query-text match to the same id as its user-query', () => {
         const inner = document.querySelectorAll('.query-text')[1];
         const outer = document.querySelectorAll('user-query')[1];
-        expect(GeminiAdapter.getMessageId(inner)).toBe(GeminiAdapter.getMessageId(outer));
+        expect(geminiSpec.idOf(inner)).toBe(geminiSpec.idOf(outer));
     });
 });
 

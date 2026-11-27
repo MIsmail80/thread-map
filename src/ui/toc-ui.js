@@ -537,8 +537,8 @@ function _buildPanel() {
     // Empty state
     emptyStateElement = document.createElement('div');
     emptyStateElement.className = 'toc-empty';
-    const emptyText = (_currentPanelPlatform && _currentPanelPlatform.getEmptyStateText)
-        ? _currentPanelPlatform.getEmptyStateText()
+    const emptyText = _currentPanelPlatform?.emptyStateText
+        ? _currentPanelPlatform.emptyStateText
         : 'Start a conversation.';
     emptyStateElement.innerHTML = `
         <strong>${emptyText}</strong><br>
@@ -906,9 +906,7 @@ function _comesBefore(a, b) {
 
 function _orderKeyOf(element) {
     const platform = _currentPanelPlatform;
-    if (!element || !platform || typeof platform.getOrderKey !== 'function') return null;
-    const key = platform.getOrderKey(element);
-    return Number.isFinite(key) ? key : null;
+    return element && platform ? platform.orderKey(element) : null;
 }
 
 /** Offset of an element from the top of its scroll container's content. */

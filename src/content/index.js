@@ -23,7 +23,7 @@ import { trimLabel, debounce } from '../utils.js';
 import { eventBus } from '../core/event-bus.js';
 import { MessageStream } from '../core/message-stream.js';
 import { Observer } from '../observer/optimized-observer.js';
-import { detectPlatform } from '../platforms/platform-detector.js';
+import { detectPlatform } from '../platforms/registry.js';
 import { createPanel, destroyPanel, renderTOC, addTOCItem, handleSettingChange } from '../ui/toc-ui.js';
 
 const INIT_DELAY_MS = 800;
@@ -126,14 +126,14 @@ function _tryInit(attempt) {
     if (!_isExtensionContextValid()) return;
     if (!currentPlatform) return;
 
-    const chatId = currentPlatform.getChatId();
+    const chatId = currentPlatform.chatId();
 
     if (!chatId) {
         _teardown();
         return;
     }
 
-    const messageElements = currentPlatform.getUserMessages();
+    const messageElements = currentPlatform.findUserTurns();
 
     if (messageElements.length === 0 && attempt < MAX_INIT_RETRIES) {
         setTimeout(() => _tryInit(attempt + 1), RETRY_INTERVAL_MS);
@@ -158,14 +158,14 @@ const FIRST_MESSAGE_CHECK_MS = 500;
 
 function _waitForFirstMessage() {
     _stopWaitingForFirstMessage();
-    const root = currentPlatform.getRootContainer() || document.body;
+    const root = currentPlatform.rootContainer();
     const check = debounce(() => {
         if (!_firstMessageObserver) return;
         if (!_isExtensionContextValid() || isActive) {
             _stopWaitingForFirstMessage();
             return;
         }
-        if (currentPlatform.getUserMessages().length > 0) {
+        if (currentPlatform.findUserTurns().length > 0) {
             _stopWaitingForFirstMessage();
             _tryInit(0);
         }
@@ -295,14 +295,14 @@ const CONVERSATION_CLEARED_TICKS = 3;
 let _clearedTicks = 0;
 
 function _conversationReplacedInPlace() {
-    if (!isActive || !currentPlatform || !currentPlatform.mayReplaceConversationInPlace) {
+    if (!isActive || !currentPlatform || !currentPlatform.replacesInPlace) {
         _clearedTicks = 0;
         return false;
     }
     const tracked = MessageStream.getMessages();
     const cleared = tracked.length > 0 &&
         tracked.every(m => !m.element.isConnected) &&
-        currentPlatform.getUserMessages().length === 0;
+        currentPlatform.findUserTurns().length === 0;
     _clearedTicks = cleared ? _clearedTicks + 1 : 0;
     if (_clearedTicks >= CONVERSATION_CLEARED_TICKS) {
         _clearedTicks = 0;

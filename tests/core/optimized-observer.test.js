@@ -18,7 +18,7 @@ describe('ThreadMapObserver', () => {
     it('does not starve while the page mutates continuously (max-wait flush)', async () => {
         const root = document.createElement('main');
         document.body.appendChild(root);
-        Observer.start({ getRootContainer: () => root });
+        Observer.start({ rootContainer: () => root });
 
         // A mutation every 100 ms for 2.5 s: a plain 250 ms debounce would never fire.
         for (let i = 0; i < 25; i++) {
@@ -35,7 +35,7 @@ describe('ThreadMapObserver', () => {
     it('still batches a short burst into one call', async () => {
         const root = document.createElement('main');
         document.body.appendChild(root);
-        Observer.start({ getRootContainer: () => root });
+        Observer.start({ rootContainer: () => root });
         for (let i = 0; i < 5; i++) root.appendChild(document.createElement('div'));
         await Promise.resolve();
         vi.advanceTimersByTime(300);
