@@ -24,7 +24,7 @@ import { eventBus } from '../core/event-bus.js';
 import { MessageStream } from '../core/message-stream.js';
 import { Observer } from '../observer/optimized-observer.js';
 import { detectPlatform } from '../platforms/registry.js';
-import { createPanel, destroyPanel, renderTOC, addTOCItem, handleSettingChange } from '../ui/toc-ui.js';
+import { createPanel, destroyPanel, renderTOC, addTOCItem, handleSettingChange } from '../ui/index.js';
 
 const INIT_DELAY_MS = 800;
 const MAX_INIT_RETRIES = 30;
