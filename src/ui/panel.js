@@ -15,30 +15,58 @@ import { buildListContainer, resetList, updateActiveHighlight } from './toc-list
 import { buildSettingsPage, openSettingsPage } from './settings-page.js';
 import { startThemeTracking, stopThemeTracking } from './theme.js';
 import { clearHighlight } from './page-highlight.js';
+import PANEL_CSS from '../../styles.css?raw';
+import LOGO_DATA_URL from '../../icons/icon-32.png?inline';
 
 const chromeApi = () => globalThis.chrome;
 
-/**
- * Pre-resolve the styles.css URL at script load time.
- * chrome.runtime is guaranteed valid when the script first executes,
- * but can become undefined later if the extension is reloaded.
- */
-const STYLES_CSS_URL = (() => {
-    try {
-        return chromeApi().runtime.getURL('styles.css');
-    } catch (e) {
-        return null;
-    }
-})();
+/** Panel stylesheet, constructed once and shared by every mount. */
+let panelSheet = null;
 
-/** Pre-resolve the logo URL at script load time. */
-const LOGO_URL = (() => {
+/**
+ * Styles the shadow root from the bundled CSS. A constructed stylesheet needs no
+ * extension URL (so no web_accessible_resources, which would let pages detect
+ * the extension) and is not subject to the page's CSP; a <style> element is the
+ * fallback.
+ */
+function applyStyles(shadowRoot) {
     try {
-        return chromeApi().runtime.getURL('icons/icon-32.png');
+        if (!panelSheet) {
+            panelSheet = new CSSStyleSheet();
+            panelSheet.replaceSync(PANEL_CSS);
+        }
+        shadowRoot.adoptedStyleSheets = [panelSheet];
+        if (shadowRoot.adoptedStyleSheets.length === 1) return 'adopted';
+    } catch (e) { /* fall through */ }
+    const style = document.createElement('style');
+    style.textContent = PANEL_CSS;
+    shadowRoot.appendChild(style);
+    return 'style-element';
+}
+
+/**
+ * The logo as a <canvas> painted from the bundled PNG. Decoding bytes with
+ * createImageBitmap loads nothing, so pages whose CSP forbids data: images
+ * (claude.ai: img-src 'self' …) still show it.
+ */
+function createLogo() {
+    const canvas = document.createElement('canvas');
+    canvas.className = 'toc-logo';
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', 'Thread Map Logo');
+    canvas.width = 36;   // 18 CSS px at 2x
+    canvas.height = 36;
+    try {
+        const base64 = LOGO_DATA_URL.slice(LOGO_DATA_URL.indexOf(',') + 1);
+        const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+        createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+            .then(bitmap => canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height))
+            .catch(() => canvas.remove());
     } catch (e) {
         return null;
     }
-})();
+    return canvas;
+}
 
 /** @type {Function|null} Reference to the global keyboard event listener */
 let keyboardShortcutListener = null;
@@ -63,38 +91,12 @@ export function createPanel(platform, { onRefresh = null } = {}) {
     const hostElement = document.createElement('div');
     hostElement.id = 'threadmap-toc-host';
     hostElement.setAttribute('data-threadmap-toc', 'true');
-    // Hide initially to prevent FOUC (Flash of Unstyled Content) before CSS loads
-    hostElement.style.display = 'none';
     ui.hostElement = hostElement;
 
     // Closed Shadow DOM for full encapsulation
     ui.shadowRoot = hostElement.attachShadow({ mode: 'closed' });
 
-    if (STYLES_CSS_URL) {
-        let isLoaded = false;
-        const showHost = () => {
-            if (isLoaded) return;
-            isLoaded = true;
-            // Use requestAnimationFrame to ensure styles apply before paint
-            requestAnimationFrame(() => {
-                hostElement.style.display = '';
-                // Add 'ready' class on the next frame so transitions are enabled
-                // AFTER the element has its initial layout from styles.css
-                requestAnimationFrame(() => {
-                    if (ui.panelElement) ui.panelElement.classList.add('ready');
-                });
-            });
-        };
-
-        const linkEl = document.createElement('link');
-        linkEl.rel = 'stylesheet';
-        linkEl.href = STYLES_CSS_URL;
-        linkEl.onload = showHost;
-        linkEl.onerror = showHost; // Only fallback if CSS objectively fails to load
-        ui.shadowRoot.appendChild(linkEl);
-    } else {
-        hostElement.style.display = '';
-    }
+    ui.styleMode = applyStyles(ui.shadowRoot);
 
     buildToggleButton();
     buildPanel();
@@ -103,6 +105,11 @@ export function createPanel(platform, { onRefresh = null } = {}) {
     applyPanelWidth(getSetting('panelWidth'));
 
     document.body.appendChild(hostElement);
+
+    // Enable transitions only after the first layout, so the panel doesn't animate in on mount.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (ui.panelElement) ui.panelElement.classList.add('ready');
+    }));
 
     startThemeTracking();
 
@@ -237,13 +244,8 @@ function buildPanel() {
     const brandContainer = document.createElement('div');
     brandContainer.className = 'toc-brand';
 
-    if (LOGO_URL) {
-        const logo = document.createElement('img');
-        logo.src = LOGO_URL;
-        logo.className = 'toc-logo';
-        logo.alt = 'Thread Map Logo';
-        brandContainer.appendChild(logo);
-    }
+    const logo = createLogo();
+    if (logo) brandContainer.appendChild(logo);
 
     const title = document.createElement('span');
     title.className = 'toc-title';

@@ -8,6 +8,8 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import * as esbuild from 'esbuild';
 import { JSDOM } from 'jsdom';
 import path from 'node:path';
+import fs from 'node:fs';
+import { commonOptions } from '../../scripts/esbuild-shared.mjs';
 
 const root = path.resolve(__dirname, '../..');
 let contentCode;
@@ -15,8 +17,7 @@ let contentCode;
 beforeAll(async () => {
     const result = await esbuild.build({
         entryPoints: [path.join(root, 'src/content/index.js')],
-        bundle: true, format: 'iife', target: 'chrome120', write: false,
-        define: { __THREADMAP_VERSION__: '"test"' },
+        ...commonOptions('test'), write: false,
     });
     contentCode = result.outputFiles[0].text;
 });
@@ -26,6 +27,16 @@ describe('content bundle', () => {
         for (const forbidden of [/\beval\s*\(/, /new Function\s*\(/, /\bfetch\s*\(/, /XMLHttpRequest/, /sendMessage/, /\bimportScripts\b/]) {
             expect(contentCode).not.toMatch(forbidden);
         }
+    });
+
+    it('needs no web-accessible resources (CSS and logo are bundled)', () => {
+        expect(contentCode).not.toMatch(/getURL\(/);
+        expect(contentCode).toContain('.toc-panel');           // stylesheet text
+        expect(contentCode).toMatch(/data:image\/png;base64,/); // logo bytes
+        const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+        expect(manifest.web_accessible_resources).toBeUndefined();
+        expect(manifest.permissions).toEqual(['storage']);
+        expect(manifest.content_scripts[0].js).toEqual(['content.js']);
     });
 
     it('defines no page-level globals', () => {

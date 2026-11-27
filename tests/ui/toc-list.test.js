@@ -47,6 +47,10 @@ describe('panel lifecycle', () => {
         expect(document.querySelectorAll('#threadmap-toc-host').length).toBe(1);
     });
 
+    it('styles the shadow root from the bundled CSS', () => {
+        expect(['adopted', 'style-element']).toContain(ui.styleMode);
+    });
+
     it('destroyPanel removes the host and resets state', () => {
         destroyPanel();
         expect(document.getElementById('threadmap-toc-host')).toBeNull();

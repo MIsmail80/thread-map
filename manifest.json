@@ -26,20 +26,6 @@
       "run_at": "document_idle"
     }
   ],
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "styles.css",
-        "icons/*"
-      ],
-      "matches": [
-        "https://chatgpt.com/*",
-        "https://chat.openai.com/*",
-        "https://gemini.google.com/*",
-        "https://claude.ai/*"
-      ]
-    }
-  ],
   "permissions": [
     "storage"
   ]

@@ -8,6 +8,7 @@ import * as esbuild from 'esbuild';
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { commonOptions } from './esbuild-shared.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'dist');
@@ -15,16 +16,7 @@ const watch = process.argv.includes('--watch');
 
 const manifest = JSON.parse(await readFile(path.join(root, 'manifest.json'), 'utf8'));
 
-/** Shared esbuild options. */
-const common = {
-    bundle: true,
-    format: 'iife',
-    target: 'chrome120',
-    charset: 'utf8',
-    legalComments: 'none',
-    logLevel: 'info',
-    define: { __THREADMAP_VERSION__: JSON.stringify(manifest.version) },
-};
+const common = { ...commonOptions(manifest.version), logLevel: 'info' };
 
 const entries = [
     { entryPoints: [path.join(root, 'src/content/index.js')], outfile: path.join(dist, 'content.js') },
@@ -33,9 +25,8 @@ const entries = [
 
 async function copyStatic() {
     await mkdir(dist, { recursive: true });
-    for (const f of ['options.html', 'styles.css']) {
-        await cp(path.join(root, f), path.join(dist, f));
-    }
+    // styles.css and the panel logo are bundled into content.js (no web_accessible_resources).
+    await cp(path.join(root, 'options.html'), path.join(dist, 'options.html'));
     await cp(path.join(root, 'icons'), path.join(dist, 'icons'), { recursive: true });
 
     await writeFile(path.join(dist, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');

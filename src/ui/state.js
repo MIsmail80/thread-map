@@ -33,6 +33,9 @@ const initial = () => ({
     /** @type {HTMLElement|null} */ settingsOverlayElement: null,
     /** @type {HTMLElement|null} */ settingsBtnElement: null,
 
+    /** How the panel CSS was applied: 'adopted' | 'style-element' (diagnostics). */
+    styleMode: null,
+
     /** Platform of the mounted panel (empty-state text, order keys). */
     platform: null,
     /** @type {Function|null} Called when the user clicks the refresh button. */
