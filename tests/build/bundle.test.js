@@ -87,6 +87,17 @@ describe('content bundle', () => {
         w.chrome.runtime.id = undefined;
         await wait(700);
         expect(w.document.getElementById('threadmap-toc-host')).toBeNull();
+    }, 10000);
+
+    it('shuts an orphaned instance down as soon as its tab becomes visible (throttled timers)', async () => {
+        const w = bootPage('https://chatgpt.com/c/6b08a46a-c7d4',
+            `<main><div data-turn-key="t1"><div data-chatgpt-search-message-ids="m1">
+               <div data-user-message-bubble="true"><div>Hello</div></div></div></div></main>`);
+        await wait(1200);
+        expect(w.document.getElementById('threadmap-toc-host')).not.toBeNull();
+        w.chrome.runtime.id = undefined;
+        w.document.dispatchEvent(new w.Event('visibilitychange'));
+        expect(w.document.getElementById('threadmap-toc-host')).toBeNull();
         w.close();
     }, 10000);
 

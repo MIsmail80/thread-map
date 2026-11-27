@@ -6,10 +6,15 @@
  *   signed in:  [data-turn-key=<uuid>] > [data-chatgpt-search-message-ids=<uuid>]
  *                 [data-chatgpt-search-unit-key="conv:<n>:user"] > … > [data-user-message-bubble]
  * Older markup used data-message-author-role (kept via ROLE_USER_SELECTORS).
+ *
+ * Since 2026-11 the app shell keeps previously visited conversations mounted as
+ * hidden <main> pages (an ancestor has display:none). Only the rendered <main> is
+ * the current conversation, and it can change without the observer root being
+ * replaced, so the observer watches <body> and discovery is limited to it.
  */
 
 import { extractFirstLine } from '../utils.js';
-import { attrUpwards, closestWhere } from './engine.js';
+import { attrUpwards, closestWhere, isRendered } from './engine.js';
 import { ROLE_USER_SELECTORS } from './role-selectors.js';
 
 const BUBBLE = '[data-user-message-bubble]';
@@ -18,8 +23,16 @@ export const chatgptSpec = {
     key: 'chatgpt',
     name: 'ChatGPT',
     hostnames: ['chatgpt.com', 'chat.openai.com'],
-    rootSelector: 'main',
+    rootSelector: null, // observe <body>; see activeRoot()
     userTurnSelector: `${ROLE_USER_SELECTORS}, ${BUBBLE}`,
+
+    /** The <main> of the conversation on screen (others are cached, hidden pages). */
+    activeRoot() {
+        const mains = document.querySelectorAll('main');
+        if (mains.length <= 1) return mains[0] || null;
+        for (const m of mains) if (isRendered(m)) return m;
+        return null;
+    },
 
     /** A role-matched turn that contains a bubble is represented by the bubble. */
     canonicalize(el) {

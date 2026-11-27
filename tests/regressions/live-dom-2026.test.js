@@ -268,3 +268,36 @@ describe('MessageStream.getMessages', () => {
         expect(MessageStream.getMessages()).toEqual([]);
     });
 });
+
+describe('ChatGPT app shell with cached conversations (captured 2026-11-27)', () => {
+    // The shell keeps earlier conversations mounted as hidden <main> pages.
+    const page = (hidden, id, text) => `
+      <div data-app-shell-active-page=""><div data-app-shell-page-surface="" style="${hidden ? 'display: none' : 'display: contents'}">
+        <div style="display: contents"><main id="_r_${id}_" data-app-shell-main-surface="">
+          <div data-turn-key="${id}"><div data-chatgpt-search-unit-key="conv:0:user" data-chatgpt-search-message-ids="${id}">
+            <div data-user-message-bubble="true"><div>${text}</div></div></div></div>
+        </main></div></div></div>`;
+
+    beforeEach(() => {
+        document.body.innerHTML = `<div id="root">${page(true, 'old1', 'Old cached chat')}${page(true, 'old2', 'Another cached chat')}${page(false, 'cur', 'Current chat prompt')}</div>`;
+    });
+
+    it('lists only prompts of the rendered conversation', () => {
+        expect(ChatGPT.toMessages().map(m => m.text)).toEqual(['Current chat prompt']);
+    });
+
+    it('also ignores cached pages for newly added nodes (observer path)', () => {
+        const hiddenMain = document.querySelector('main');
+        hiddenMain.insertAdjacentHTML('beforeend', '<div data-user-message-bubble="true"><div>Late cached</div></div>');
+        expect(ChatGPT.toMessages([hiddenMain])).toEqual([]);
+    });
+
+    it('observes <body>, so a prompt added to the visible page is never missed', () => {
+        expect(ChatGPT.rootContainer()).toBe(document.body);
+    });
+
+    it('a single <main> needs no visibility check', () => {
+        document.body.innerHTML = page(false, 'only', 'Only chat');
+        expect(ChatGPT.toMessages().map(m => m.text)).toEqual(['Only chat']);
+    });
+});

@@ -41,6 +41,11 @@ const TEMPORARY_URL = {
     claude: /[?&]incognito/,
     gemini: null, // Gemini temporary chats keep the /app URL; cannot be told apart by URL
 };
+const SEND_BUTTON = {
+    chatgpt: '#composer-submit-button, button[data-testid="send-button"]',
+    claude: 'button[aria-label="Send message"]',
+    gemini: 'button[aria-label*="Send" i]',
+};
 const COMPOSER = {
     chatgpt: '#prompt-textarea, [contenteditable="true"]',
     claude: 'div[contenteditable="true"].ProseMirror, [data-testid="chat-input"] [contenteditable="true"]',
@@ -183,7 +188,10 @@ async function checkClick(tab, st) {
         const r = await tab.ext(`(() => { const el = __threadMap.itemElement(${last}); if (!el || !el.isConnected) return { ok: false, why: 'not mounted' };
             const b = el.getBoundingClientRect(); const s = __threadMap.state();
             return { ok: b.bottom > 0 && b.top < innerHeight, top: Math.round(b.top), highlighted: !!el.style.animation, progress: s.progress }; })()`);
-        tab.record('click-to-scroll (last item)', r.ok, JSON.stringify(r));
+        const hidden = await tab.ext('document.visibilityState') === 'hidden';
+        // Chrome does not run smooth-scroll animations in background tabs.
+        if (!r.ok && hidden) tab.record('click-to-scroll (last item)', null, 'inconclusive: tab is in the background; bring it to the front and re-run');
+        else tab.record('click-to-scroll (last item)', r.ok, JSON.stringify(r));
     } finally {
         tab.record('scroll restored', await restoreScroll(tab));
     }
@@ -193,18 +201,21 @@ async function checkDeep(tab) {
     await saveScroll(tab);
     try {
         const steps = await tab.ext(`(async () => {
+            // Half-viewport steps: virtualizers (Claude) mount rows only near the viewport.
             const s = __tmScroller(__tmAnyItemEl()); let n = 0;
-            s.scrollTop = 0; await new Promise(r => setTimeout(r, 1200));
-            for (let prev = -1; s.scrollTop !== prev && n < 200; n++) {
-                prev = s.scrollTop; s.scrollTop += s.clientHeight * 0.8;
-                await new Promise(r => setTimeout(r, 450));
+            const wait = (ms) => new Promise(r => setTimeout(r, ms));
+            for (let k = 0; k < 2; k++) { s.scrollTop = 0; await wait(1500); } // lets lazily loaded history arrive
+            for (; n < 300 && s.scrollTop + s.clientHeight < s.scrollHeight - 2; n++) {
+                s.scrollTop += s.clientHeight * 0.5;
+                await wait(400);
             }
             await new Promise(r => setTimeout(r, 1200));
             return n; })()`);
         const st = await tab.ext('__threadMap.state()');
         const a = await tab.ext('__threadMap.audit()');
+        const hidden = await tab.ext('document.visibilityState') === 'hidden';
         tab.record('deep scroll: complete list', a.missing.length === 0 && a.duplicateIds === 0,
-            `${steps} steps; ${st.items.length} items, ${a.duplicateIds} duplicates, ${a.outOfOrder} out of order among ${a.connectedItems} mounted`);
+            `${hidden ? '(background tab: virtualizers may not render) ' : ''}${steps} steps; ${st.items.length} items, ${a.duplicateIds} duplicates, ${a.outOfOrder} out of order among ${a.connectedItems} mounted`);
         tab.record('deep scroll: labels', true, st.items.map(i => `${i.n}. ${i.label.slice(0, 30)}`).join(' | '));
         return st;
     } finally {
@@ -229,7 +240,9 @@ async function checkSeek(tab) {
                 const b = el.getBoundingClientRect(); return { inView: b.bottom > 0 && b.top < innerHeight, top: Math.round(b.top) }; })()`);
             if (r?.inView) break;
         }
-        tab.record('seek-on-click (N11)', !!r?.inView, JSON.stringify(r));
+        const hidden = await tab.ext('document.visibilityState') === 'hidden';
+        if (!r?.inView && hidden) tab.record('seek-on-click (N11)', null, 'inconclusive: tab is in the background');
+        else tab.record('seek-on-click (N11)', !!r?.inView, JSON.stringify(r));
     } finally {
         tab.record('scroll restored', await restoreScroll(tab));
     }
@@ -266,18 +279,24 @@ async function checkPrompt(tab, text, allow) {
     const focused = await tab.ext(`(() => { const el = document.querySelector(${JSON.stringify(COMPOSER[tab.platform])}); if (!el) return false; el.focus(); return true; })()`);
     if (!focused) return tab.record('send prompt', false, 'composer not found');
     await tab.send('Input.insertText', { text });
-    await sleep(300);
-    for (const type of ['keyDown', 'keyUp']) {
-        await tab.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+    await sleep(500);
+    // Prefer the site's Send button; fall back to Enter.
+    const clicked = await tab.ext(`(() => { const b = document.querySelector(${JSON.stringify(SEND_BUTTON[tab.platform])});
+        if (!b || b.disabled) return false; b.click(); return true; })()`);
+    if (!clicked) {
+        for (const type of ['keyDown', 'keyUp']) {
+            await tab.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
+        }
     }
     const t0 = Date.now();
     let st = null;
     while (Date.now() - t0 < 20000) {
         await sleep(500);
         st = await tab.ext('__threadMap.state()').catch(() => null);
-        if (st && st.items.some(i => i.label === text.split('\n')[0])) break;
+        if (st && st.items.length > before) break;
     }
-    const ok = !!st && st.items.some(i => i.label === text.split('\n')[0]);
+    // A new item must appear (identical prompts are separate items), labelled with the prompt.
+    const ok = !!st && st.items.length === before + 1 && st.items.at(-1).label === text.split('\n')[0];
     tab.record('new prompt appears in the list', ok, `${before} → ${st?.items.length} items in ${Date.now() - t0} ms`);
 }
 
@@ -291,10 +310,15 @@ async function checkReload(cdp, tabs) {
     for (const t of tabs) t.ownErrors.length = 0;
     const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: options.targetId, flatten: true });
     await cdp.send('Runtime.evaluate', { expression: 'setTimeout(() => chrome.runtime.reload(), 50); true' }, sessionId).catch(() => {});
-    await sleep(3000);
+    // Background tabs throttle timers (intensive throttling: ~1/min), so allow time.
     const results = [];
     for (const tab of tabs) {
-        const stale = await tab.page(`!!document.getElementById('threadmap-toc-host')`).catch(e => 'error: ' + e.message);
+        let stale = true;
+        for (const t0 = Date.now(); Date.now() - t0 < 75000;) {
+            await sleep(1000);
+            stale = await tab.page(`!!document.getElementById('threadmap-toc-host')`).catch(e => 'error: ' + e.message);
+            if (stale === false) break;
+        }
         results.push({ platform: tab.platform, name: 'orphaned panel removed after reload (N4)', ok: stale === false, detail: String(stale) });
         results.push({ platform: tab.platform, name: 'no errors from the orphaned script', ok: tab.ownErrors.length === 0, detail: tab.ownErrors.join(' | ') });
     }

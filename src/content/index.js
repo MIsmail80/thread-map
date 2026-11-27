@@ -252,6 +252,7 @@ function _handleNavigation() {
 let lastKnownUrl = null;
 let urlPollTimer = null;
 let popstateHandler = null;
+let visibilityHandler = null;
 const URL_POLL_INTERVAL_MS = 500;
 
 function listenForNavigation(onNavigate) {
@@ -270,6 +271,13 @@ function listenForNavigation(onNavigate) {
     };
 
     window.addEventListener('popstate', popstateHandler);
+
+    // Background tabs throttle timers (up to once a minute), so the poll below can
+    // notice an extension update late; check again as soon as the tab is shown.
+    visibilityHandler = () => {
+        if (!_isExtensionContextValid()) _shutdownOrphaned();
+    };
+    document.addEventListener('visibilitychange', visibilityHandler);
 
     urlPollTimer = setInterval(() => {
         if (!_isExtensionContextValid()) {
@@ -318,6 +326,10 @@ function stopListeningForNavigation() {
     if (urlPollTimer) {
         clearInterval(urlPollTimer);
         urlPollTimer = null;
+    }
+    if (visibilityHandler) {
+        document.removeEventListener('visibilitychange', visibilityHandler);
+        visibilityHandler = null;
     }
     if (popstateHandler) {
         window.removeEventListener('popstate', popstateHandler);

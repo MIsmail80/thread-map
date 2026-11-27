@@ -9,6 +9,8 @@
  * Spec contract (see docs/ARCHITECTURE.md):
  *   key, name, hostnames[]       identity; `key` is also the message `platform`
  *   rootSelector                 element to observe (falls back to <body>)
+ *   activeRoot?() → el|null      only prompts inside this element count (sites that keep
+ *                                hidden copies of other conversations in the DOM)
  *   userTurnSelector             CSS list matching user prompts
  *   fallbackSelector?            tried only when userTurnSelector finds nothing
  *   canonicalize?(el) → el       map a match to the element that represents the prompt
@@ -85,7 +87,9 @@ export function createPlatform(spec) {
                 found = collect(candidates, spec.fallbackSelector);
             }
             const unique = Array.from(new Set(found.map(canonicalize).filter(Boolean)));
-            return outermost(unique.filter(el => !exclude(el))).filter(el => !isPending(el));
+            const root = spec.activeRoot ? spec.activeRoot() : null;
+            return outermost(unique.filter(el => !exclude(el) && (!root || root.contains(el))))
+                .filter(el => !isPending(el));
         },
 
         /**
@@ -120,6 +124,19 @@ export function createPlatform(spec) {
         },
     };
     return platform;
+}
+
+/**
+ * Whether an element is rendered (no display:none on it or an ancestor).
+ * Uses checkVisibility() where available (Chrome), else walks computed styles.
+ */
+export function isRendered(el) {
+    if (!el || !el.isConnected) return false;
+    if (typeof el.checkVisibility === 'function') return el.checkVisibility();
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+        if (getComputedStyle(n).display === 'none') return false;
+    }
+    return true;
 }
 
 /** Walks up from `el` (inclusive) to the first ancestor matching `predicate`. */
