@@ -68,6 +68,7 @@ A spec is plain data plus small pure functions. `engine.js` does the rest.
 |---|---|
 | `key`, `name`, `hostnames` | identity; `key` becomes `message.platform` |
 | `rootSelector` | element to observe; falls back to `<body>` |
+| `activeRoot?()` | only prompts inside this element count (ChatGPT keeps hidden copies of other chats) |
 | `userTurnSelector` | CSS list matching user prompts |
 | `fallbackSelector?` | tried only when `userTurnSelector` matches nothing |
 | `canonicalize?(el)` | maps a match to the element that represents the prompt |
@@ -81,7 +82,15 @@ A spec is plain data plus small pure functions. `engine.js` does the rest.
 | `replacesInPlace?` | the site can swap conversations without a URL change |
 | `emptyStateText` | panel text before the first prompt |
 
-The engine always keeps only the outermost of nested matches, removes duplicates, then applies `exclude` and `isPending`.
+The engine always:
+1. keeps only the outermost of nested matches;
+2. removes duplicates;
+3. applies `exclude` and `activeRoot`;
+4. then applies `isPending`.
+
+**ChatGPT app shell (since 2026-11).** ChatGPT keeps previously visited conversations mounted as hidden `<main>` pages, under an ancestor with `display: none`. Two consequences:
+- The spec observes `<body>`, because a cached `<main>` can become the visible one.
+- Its `activeRoot()` returns the rendered `<main>` (`checkVisibility()`), so a cached chat's prompts never leak into the list.
 
 ### Current anchors (2026-11)
 
