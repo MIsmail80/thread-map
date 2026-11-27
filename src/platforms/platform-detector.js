@@ -5,6 +5,13 @@
  * and returns the appropriate platform adapter.
  */
 
+import { ChatGPTAdapter } from './chatgpt.js';
+import { ClaudeAdapter } from './claude.js';
+import { GeminiAdapter } from './gemini.js';
+import { PlatformCapabilities } from './platform-capabilities.js';
+
+const PLATFORM_ADAPTERS = { chatgpt: ChatGPTAdapter, claude: ClaudeAdapter, gemini: GeminiAdapter };
+
 const PLATFORM_HOSTNAME_MAP = {
     'chatgpt.com': 'chatgpt',
     'chat.openai.com': 'chatgpt',
@@ -12,7 +19,7 @@ const PLATFORM_HOSTNAME_MAP = {
     'claude.ai': 'claude',
 };
 
-function detectPlatform() {
+export function detectPlatform() {
     const hostname = window.location.hostname;
     const platformKey = PLATFORM_HOSTNAME_MAP[hostname];
 
@@ -21,8 +28,7 @@ function detectPlatform() {
         return null;
     }
 
-    const platforms = window.ThreadMapPlatforms || {};
-    const adapter = platforms[platformKey];
+    const adapter = PLATFORM_ADAPTERS[platformKey];
 
     if (!adapter) {
         console.warn('ThreadMap: Platform adapter not loaded —', platformKey);
@@ -30,15 +36,11 @@ function detectPlatform() {
     }
 
     // Attach capabilities to the adapter
-    if (window.ThreadMapPlatformCapabilities && window.ThreadMapPlatformCapabilities[platformKey]) {
-        adapter.capabilities = window.ThreadMapPlatformCapabilities[platformKey];
-    } else {
-        adapter.capabilities = {};
-    }
+    adapter.capabilities = PlatformCapabilities[platformKey] || {};
 
     return adapter;
 }
 
-function getPlatformKey() {
+export function getPlatformKey() {
     return PLATFORM_HOSTNAME_MAP[window.location.hostname] || null;
 }

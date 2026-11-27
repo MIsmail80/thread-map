@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { StructureStrategy } from '../../platforms/strategies/structure-strategy.js';
+import { StructureStrategy } from '../../src/platforms/strategies/structure-strategy.js';
 
 describe('StructureStrategy', () => {
     let doc;

@@ -12,23 +12,9 @@
 // Defaults
 // ──────────────────────────────────────────────
 
-/**
- * Default values for all settings.
- * Any missing keys in storage will fall back to these.
- */
-const SETTINGS_DEFAULTS = {
-    enabled: true,
-    highlightOnScroll: true,
-    themeMode: 'auto',   // 'auto' | 'light' | 'dark'
-    autoDetectDirection: true,
-    labelMaxLength: 60,       // 30 | 60 | 90 | 120
-    autoOpenPanel: false,
-    panelPosition: 'right',  // 'right' | 'left'
-    panelWidth: 280,      // 240 | 280 | 320 | 360
-};
+import { SETTINGS_DEFAULTS, SETTINGS_STORAGE_KEY } from './shared/settings-schema.js';
 
-/** Storage key used in chrome.storage.local */
-const SETTINGS_STORAGE_KEY = 'threadMapSettings';
+const chromeApi = () => globalThis.chrome;
 
 // ──────────────────────────────────────────────
 // In-Memory Cache
@@ -53,15 +39,15 @@ const _settingsListeners = [];
  *
  * @returns {Promise<Object>} The resolved settings object.
  */
-function loadSettings() {
+export function loadSettings() {
     return new Promise((resolve) => {
-        if (!chrome?.storage?.local) {
+        if (!chromeApi()?.storage?.local) {
             _settingsLoaded = true;
             resolve({ ..._settingsCache });
             return;
         }
 
-        chrome.storage.local.get([SETTINGS_STORAGE_KEY], (result) => {
+        chromeApi().storage.local.get([SETTINGS_STORAGE_KEY], (result) => {
             const stored = result[SETTINGS_STORAGE_KEY] || {};
             _settingsCache = { ...SETTINGS_DEFAULTS, ...stored };
             _settingsLoaded = true;
@@ -77,18 +63,18 @@ function loadSettings() {
  * @param {Object} settings — Full or partial settings object to save.
  * @returns {Promise<void>}
  */
-function saveSettings(settings) {
+export function saveSettings(settings) {
     // Merge with existing cache so partial updates work
     _settingsCache = { ...SETTINGS_DEFAULTS, ..._settingsCache, ...settings };
 
     return new Promise((resolve) => {
-        if (!chrome?.storage?.local) {
+        if (!chromeApi()?.storage?.local) {
             _notifyListeners(_settingsCache);
             resolve();
             return;
         }
 
-        chrome.storage.local.set(
+        chromeApi().storage.local.set(
             { [SETTINGS_STORAGE_KEY]: { ..._settingsCache } },
             () => {
                 _notifyListeners(_settingsCache);
@@ -105,8 +91,8 @@ function saveSettings(settings) {
  * @param {string} key — The setting key.
  * @returns {*} The setting value, or the default if not loaded yet.
  */
-function getSetting(key) {
-    return _settingsCache.hasOwnProperty(key)
+export function getSetting(key) {
+    return Object.prototype.hasOwnProperty.call(_settingsCache, key)
         ? _settingsCache[key]
         : SETTINGS_DEFAULTS[key];
 }
@@ -116,7 +102,7 @@ function getSetting(key) {
  *
  * @returns {Object}
  */
-function getAllSettings() {
+export function getAllSettings() {
     return { ..._settingsCache };
 }
 
@@ -125,7 +111,7 @@ function getAllSettings() {
  *
  * @param {Function} callback — Receives the full settings object.
  */
-function onSettingsChanged(callback) {
+export function onSettingsChanged(callback) {
     if (typeof callback === 'function') {
         _settingsListeners.push(callback);
     }
@@ -154,8 +140,8 @@ function _notifyListeners(settings) {
 // ──────────────────────────────────────────────
 
 // Listen for storage changes from other tabs / the extension popup
-if (chrome?.storage?.onChanged) {
-    chrome.storage.onChanged.addListener((changes, area) => {
+if (chromeApi()?.storage?.onChanged) {
+    chromeApi().storage.onChanged.addListener((changes, area) => {
         if (area !== 'local') return;
         if (!changes[SETTINGS_STORAGE_KEY]) return;
 

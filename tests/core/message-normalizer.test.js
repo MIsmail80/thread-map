@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { MessageNormalizer } from '../../core/message-normalizer.js';
+import { MessageNormalizer } from '../../src/core/message-normalizer.js';
+import { simpleHash } from '../../src/utils.js';
 
 describe('MessageNormalizer', () => {
     let doc;
@@ -10,19 +11,6 @@ describe('MessageNormalizer', () => {
       <div id="m2" class="assistant-turn" data-message-id="msg-123">I have an ID</div>
     `;
         doc = document;
-
-        // Mock the global MessageModel class which normalizer instantiates
-        global.window.ThreadMapMessageModel = class {
-            constructor(data) { Object.assign(this, data); }
-            validate() { }
-        };
-
-        global.simpleHash = (str) => 'hash123';
-    });
-
-    afterEach(() => {
-        delete global.window.ThreadMapMessageModel;
-        delete global.simpleHash;
     });
 
     describe('normalize', () => {
@@ -54,7 +42,7 @@ describe('MessageNormalizer', () => {
             };
 
             const msg = MessageNormalizer.normalize(el, mockAdapter, 'user');
-            expect(msg.id).toContain('synthetic-hash123');
+            expect(msg.id).toBe('synthetic-' + simpleHash('Hello AI'));
         });
     });
 });

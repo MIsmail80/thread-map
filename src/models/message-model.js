@@ -5,7 +5,7 @@
  * The UI and TOC engine interact with this model instead of raw DOM nodes.
  */
 
-class MessageModel {
+export class MessageModel {
     /**
      * @param {Object} props
      * @param {string} props.id - Unique identifier for the message
@@ -34,5 +34,3 @@ class MessageModel {
         if (!this.platform) throw new Error("MessageModel requires 'platform'");
     }
 }
-
-window.ThreadMapMessageModel = MessageModel;

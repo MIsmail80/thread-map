@@ -1,14 +1,13 @@
 {
   "name": "threadmap",
   "version": "1.0.0",
-  "description": "",
-  "main": "content.js",
-  "directories": {
-    "test": "tests"
-  },
+  "description": "Floating, navigable table of contents for long ChatGPT, Claude and Gemini conversations.",
   "scripts": {
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "check": "vitest run && node scripts/build.mjs"
   },
   "repository": {
     "type": "git",
@@ -16,10 +15,11 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
-  "type": "commonjs",
+  "license": "MIT",
+  "type": "module",
   "devDependencies": {
     "jsdom": "^27.0.1",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "esbuild": "^0.27.3"
   }
 }

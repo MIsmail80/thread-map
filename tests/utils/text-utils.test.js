@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { extractFirstLine, trimLabel, simpleHash, detectTextDirection } from '../../utils.js';
+import { extractFirstLine, trimLabel, simpleHash, detectTextDirection } from '../../src/utils.js';
 
 describe('Text Utilities', () => {
     describe('extractFirstLine', () => {
@@ -95,40 +95,21 @@ describe('Text Utilities', () => {
     });
 
     describe('detectTextDirection', () => {
-        it('returns ltr for english text (fallback path)', () => {
-            // Create mock platform detector as expected by fallback
-            global.detectPlatform = () => ({
-                getUserMessages: () => {
-                    const el = document.createElement('div');
-                    el.textContent = 'Hello, how are you today?';
-                    return [el];
-                }
-            });
-            expect(detectTextDirection()).toBe('ltr');
-            delete global.detectPlatform;
+        it('returns ltr for english text', () => {
+            expect(detectTextDirection([{ text: 'Hello, how are you today?' }])).toBe('ltr');
         });
 
-        it('returns rtl for arabic text (fallback path)', () => {
-            global.detectPlatform = () => ({
-                getUserMessages: () => {
-                    const el = document.createElement('div');
-                    el.textContent = 'مرحبا كيف حالك؟';
-                    return [el];
-                }
-            });
-            expect(detectTextDirection()).toBe('rtl');
-            delete global.detectPlatform;
+        it('returns rtl for arabic text', () => {
+            expect(detectTextDirection([{ text: 'مرحبا كيف حالك؟' }])).toBe('rtl');
         });
 
-        it('uses ThreadMapMessageStream if available', () => {
-            global.window.ThreadMapMessageStream = {
-                getMessages: () => [
-                    { text: 'مرحبا' },
-                    { text: 'كيف حالك' }
-                ]
-            };
-            expect(detectTextDirection()).toBe('rtl');
-            delete global.window.ThreadMapMessageStream;
+        it('counts words across all messages', () => {
+            expect(detectTextDirection([{ text: 'مرحبا' }, { text: 'كيف حالك' }, { text: 'ok' }])).toBe('rtl');
+        });
+
+        it('defaults to ltr for no messages', () => {
+            expect(detectTextDirection([])).toBe('ltr');
+            expect(detectTextDirection(undefined)).toBe('ltr');
         });
     });
 });

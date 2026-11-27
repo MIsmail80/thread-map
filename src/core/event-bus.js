@@ -4,7 +4,7 @@
  * Decouples the message detection layer from the UI rendering layer.
  */
 
-class EventBus {
+export class EventBus {
     constructor() {
         this.listeners = new Map();
     }
@@ -61,4 +61,4 @@ class EventBus {
 }
 
 // Global instance
-window.ThreadMapEventBus = new EventBus();
+export const eventBus = new EventBus();

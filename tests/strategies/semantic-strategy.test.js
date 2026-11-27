@@ -1,15 +1,7 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { SemanticStrategy } from '../../platforms/strategies/semantic-strategy.js';
+import { describe, it, expect } from 'vitest';
+import { SemanticStrategy } from '../../src/platforms/strategies/semantic-strategy.js';
 
 describe('SemanticStrategy', () => {
-    beforeEach(() => {
-        global.window.extractFirstLine = (el) => el.textContent.trim();
-    });
-
-    afterEach(() => {
-        delete global.window.extractFirstLine;
-        document.body.innerHTML = ''; // Ensure DOM is clean
-    });
 
     describe('detect', () => {
         it('detects potential user messages based on text length heuristics', () => {

@@ -2,9 +2,13 @@
  * gemini.js — Gemini platform adapter for ThreadMap
  */
 
-window.ThreadMapPlatforms = window.ThreadMapPlatforms || {};
+import { MessageNormalizer } from '../core/message-normalizer.js';
+import { extractFirstLine, simpleHash } from '../utils.js';
+import { RoleStrategy } from './strategies/role-strategy.js';
+import { SemanticStrategy } from './strategies/semantic-strategy.js';
 
-window.ThreadMapPlatforms.gemini = {
+
+export const GeminiAdapter = {
     name: 'Gemini',
     capabilities: {},
 
@@ -25,7 +29,7 @@ window.ThreadMapPlatforms.gemini = {
         const rawMessages = this._runStrategies(candidateElements);
 
         return rawMessages
-            .map(el => window.ThreadMapMessageNormalizer.normalize(el, this, "user"))
+            .map(el => MessageNormalizer.normalize(el, this, "user"))
             .filter(Boolean);
     },
 
@@ -52,7 +56,7 @@ window.ThreadMapPlatforms.gemini = {
 
         // 2. Try role attributes if enabled
         if (this.capabilities.roleAttributes) {
-            const roleMatches = window.ThreadMapRoleStrategy.detect(candidateElements);
+            const roleMatches = RoleStrategy.detect(candidateElements);
             messages.push(...roleMatches);
         }
 
@@ -69,7 +73,7 @@ window.ThreadMapPlatforms.gemini = {
             );
 
             if (safeCandidates.length > 0) {
-                const semanticMatches = window.ThreadMapSemanticStrategy.detect(safeCandidates, this.getMessageText);
+                const semanticMatches = SemanticStrategy.detect(safeCandidates, this.getMessageText);
                 messages.push(...semanticMatches);
             }
         }
@@ -180,5 +184,3 @@ window.ThreadMapPlatforms.gemini = {
         return 'Start asking Gemini something.';
     }
 };
-
-if (typeof module !== "undefined" && module.exports) { module.exports = { GeminiAdapter: window.ThreadMapPlatforms.gemini }; }

@@ -10,6 +10,13 @@
  * PRIVACY: No data leaves the browser. All processing is local.
  */
 
+import { getSetting, saveSettings } from '../settings.js';
+import { getVersion } from '../shared/settings-schema.js';
+import { detectTextDirection } from '../utils.js';
+import { MessageStream } from '../core/message-stream.js';
+
+const chromeApi = () => globalThis.chrome;
+
 // ──────────────────────────────────────────────
 // Constants
 // ──────────────────────────────────────────────
@@ -27,7 +34,7 @@ const DARK_THEME_CLASS = 'dark-theme';
  */
 const STYLES_CSS_URL = (() => {
     try {
-        return chrome.runtime.getURL('styles.css');
+        return chromeApi().runtime.getURL('styles.css');
     } catch (e) {
         return null;
     }
@@ -38,7 +45,7 @@ const STYLES_CSS_URL = (() => {
  */
 const LOGO_URL = (() => {
     try {
-        return chrome.runtime.getURL('icons/icon-32.png');
+        return chromeApi().runtime.getURL('icons/icon-32.png');
     } catch (e) {
         return null;
     }
@@ -117,6 +124,9 @@ let keyboardShortcutListener = null;
 /** @type {Object|null} Current platform adapter for empty state text */
 let _currentPanelPlatform = null;
 
+/** @type {Function|null} Called when the user clicks the refresh button */
+let _onRefresh = null;
+
 /** @type {IntersectionObserver|null} Observer for scrolling TOC highlighting */
 let scrollObserver = null;
 
@@ -140,11 +150,12 @@ let currentlyIntersecting = new Set();
  * Creates and mounts the TOC panel inside a Shadow DOM.
  * Idempotent — calling it again does nothing if already mounted.
  */
-function createPanel(platform) {
+export function createPanel(platform, { onRefresh = null } = {}) {
     if (hostElement) return; // Already created
 
     // Store platform reference for empty state text
     _currentPanelPlatform = platform || null;
+    _onRefresh = onRefresh;
 
     // Create host container
     hostElement = document.createElement('div');
@@ -229,7 +240,7 @@ function createPanel(platform) {
 /**
  * Completely removes the TOC panel from the page and cleans up.
  */
-function destroyPanel() {
+export function destroyPanel() {
     if (themeObserver) {
         themeObserver.disconnect();
         themeObserver = null;
@@ -281,6 +292,7 @@ function destroyPanel() {
     settingsOverlayElement = null;
     settingsBtnElement = null;
     _currentPanelPlatform = null;
+    _onRefresh = null;
 }
 
 // ──────────────────────────────────────────────
@@ -300,8 +312,8 @@ function _buildToggleButton() {
     `;
 
     // Try to load saved vertical position
-    if (chrome && chrome.storage && chrome.storage.local) {
-        chrome.storage.local.get(['tocButtonTop'], (result) => {
+    if (chromeApi()?.storage?.local) {
+        chromeApi().storage.local.get(['tocButtonTop'], (result) => {
             if (result.tocButtonTop) {
                 toggleBtnElement.style.top = result.tocButtonTop;
             }
@@ -335,8 +347,8 @@ function _buildToggleButton() {
             document.removeEventListener('mouseup', onMouseUp);
 
             // Save new position across chats if moved
-            if (hasMoved && chrome && chrome.storage && chrome.storage.local) {
-                chrome.storage.local.set({ tocButtonTop: toggleBtnElement.style.top });
+            if (hasMoved && chromeApi()?.storage?.local) {
+                chromeApi().storage.local.set({ tocButtonTop: toggleBtnElement.style.top });
             }
         }
     }
@@ -400,12 +412,7 @@ function _buildPanel() {
     // Version badge
     const versionBadge = document.createElement('span');
     versionBadge.className = 'toc-version';
-    try {
-        const manifest = chrome.runtime.getManifest();
-        versionBadge.textContent = 'v' + manifest.version;
-    } catch (e) {
-        versionBadge.textContent = 'v1.0.0';
-    }
+    versionBadge.textContent = 'v' + getVersion();
     brandContainer.appendChild(versionBadge);
 
     // Header action buttons container
@@ -440,10 +447,7 @@ function _buildPanel() {
     // Use innerHTML for the refresh icon — textContent can strip special Unicode in some contexts
     refreshBtn.innerHTML = '&#x21bb;';
     refreshBtn.addEventListener('click', () => {
-        // Call the global refreshTOC from content.js
-        if (typeof refreshTOC === 'function') {
-            refreshTOC();
-        }
+        if (_onRefresh) _onRefresh();
         // Brief visual feedback: spin animation
         refreshBtn.classList.add('spinning');
         setTimeout(() => refreshBtn.classList.remove('spinning'), 500);
@@ -615,7 +619,7 @@ function _setDirection(dir, activeBtn, inactiveBtn) {
 function _autoDetectDirection() {
     if (!ltrBtnElement || !rtlBtnElement) return;
 
-    const dir = detectTextDirection();
+    const dir = detectTextDirection(MessageStream.getMessages());
 
     if (dir === 'rtl') {
         _setDirection('rtl', rtlBtnElement, ltrBtnElement);
@@ -782,7 +786,7 @@ function _handleKeyboardShortcut(e) {
  *
  * @param {Array<{id: string, label: string, element: HTMLElement}>} items
  */
-function renderTOC(items) {
+export function renderTOC(items) {
     if (!tocListElement) return;
 
     // Clear existing items
@@ -837,7 +841,7 @@ function renderTOC(items) {
  * @param {{id: string, label: string, element: HTMLElement}} item
  * @param {number} index — 1-based index number for the item.
  */
-function addTOCItem(item, index) {
+export function addTOCItem(item, index) {
     if (!tocListElement) return;
 
     // Same message seen again (re-mounted by a virtualized transcript): re-bind, don't duplicate.
@@ -997,7 +1001,7 @@ function _seekUnmountedRecord(record) {
     let steps = 0;
 
     const step = () => {
-        if (window.ThreadMapMessageStream) window.ThreadMapMessageStream.fullRescan();
+        MessageStream.fullRescan();
         if (record.element && record.element.isConnected) {
             _scrollToMessage(record.element);
             return;
@@ -1040,7 +1044,7 @@ function _orderedTOCTargets() {
 /**
  * Clears all TOC items and shows the empty state.
  */
-function clearTOC() {
+export function clearTOC() {
     if (tocListElement) {
         tocListElement.innerHTML = '';
     }
@@ -1493,11 +1497,7 @@ function _buildSettingsOverlay() {
     const footer = document.createElement('div');
     footer.className = 'toc-settings-footer';
 
-    let versionStr = 'v1.0.0';
-    try {
-        const manifest = chrome.runtime.getManifest();
-        versionStr = 'v' + manifest.version;
-    } catch (e) { }
+    const versionStr = 'v' + getVersion();
 
     footer.innerHTML = `
         <strong>Pro Tip:</strong> Press <code>Alt + T</code> to toggle the Thread Map panel at any time.<br><br>
@@ -1543,7 +1543,7 @@ function _createToggleSetting(label, description, key, currentValue) {
     input.checked = currentValue;
     input.addEventListener('change', () => {
         saveSettings({ [key]: input.checked });
-        _handleSettingChange(key, input.checked);
+        handleSettingChange(key, input.checked);
     });
 
     const slider = document.createElement('span');
@@ -1597,7 +1597,7 @@ function _createSelectSetting(label, key, currentValue, options) {
         let val = select.value;
         if (key === 'labelMaxLength' || key === 'panelWidth') val = parseInt(val, 10);
         saveSettings({ [key]: val });
-        _handleSettingChange(key, val);
+        handleSettingChange(key, val);
     });
 
     row.appendChild(info);
@@ -1610,7 +1610,7 @@ function _createSelectSetting(label, key, currentValue, options) {
  * @param {string} key
  * @param {*} value
  */
-function _handleSettingChange(key, value) {
+export function handleSettingChange(key, value) {
     switch (key) {
         case 'enabled':
             if (!value) {

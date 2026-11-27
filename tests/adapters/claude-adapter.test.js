@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { ClaudeAdapter } from '../../platforms/claude.js';
+import { ClaudeAdapter } from '../../src/platforms/claude.js';
 import fs from 'fs';
 import path from 'path';
 
@@ -11,23 +11,6 @@ describe('ClaudeAdapter', () => {
         const html = fs.readFileSync(htmlPath, 'utf-8');
         document.body.innerHTML = html;
         doc = document;
-
-        // Polyfill for normal environment functions
-        global.extractFirstLine = (el) => el.textContent.trim();
-        global.window.ThreadMapMessageNormalizer = {
-            normalize: (el, adapter, role) => ({
-                id: 'synthetic-hash',
-                role: role,
-                text: extractFirstLine(el),
-                element: el,
-                platform: adapter.name.toLowerCase()
-            })
-        };
-    });
-
-    afterEach(() => {
-        delete global.extractFirstLine;
-        delete global.window.ThreadMapMessageNormalizer;
     });
 
     describe('getUserMessages & processAddedNodes', () => {

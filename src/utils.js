@@ -11,7 +11,7 @@
 // ──────────────────────────────────────────────
 
 /** Maximum label length before truncation */
-const MAX_LABEL_LENGTH = 60;
+export const MAX_LABEL_LENGTH = 60;
 
 /** Suffix appended when a label is truncated */
 const TRUNCATION_SUFFIX = '…';
@@ -32,7 +32,7 @@ const TRUNCATION_SUFFIX = '…';
  * @param {HTMLElement} element — The message container element.
  * @returns {string|null} The first line of text, or null if none found.
  */
-function extractFirstLine(element) {
+export function extractFirstLine(element) {
   if (!element) return null;
 
   // Clone the node so we can destructively remove hidden elements without affecting the real DOM
@@ -94,11 +94,8 @@ function extractFirstLine(element) {
  * @param {number} [max=MAX_LABEL_LENGTH] — Maximum allowed characters.
  * @returns {string} The trimmed label.
  */
-function trimLabel(text, max) {
-  // Use setting if available, otherwise fall back to constant
-  if (max === undefined) {
-    max = (typeof getSetting === 'function') ? getSetting('labelMaxLength') : MAX_LABEL_LENGTH;
-  }
+export function trimLabel(text, max) {
+  if (max === undefined) max = MAX_LABEL_LENGTH;
   if (!text) return '';
 
   if (text.length <= max) {
@@ -120,7 +117,7 @@ function trimLabel(text, max) {
  * @param {string} str
  * @returns {string}
  */
-function simpleHash(str) {
+export function simpleHash(str) {
   let hash = 0;
   for (let i = 0; i < str.length; i++) {
     const char = str.charCodeAt(i);
@@ -143,7 +140,7 @@ function simpleHash(str) {
  * @param {number} ms — Delay in milliseconds.
  * @returns {Function} The debounced wrapper.
  */
-function debounce(fn, ms) {
+export function debounce(fn, ms) {
   let timerId = null;
 
   return function debounced(...args) {
@@ -161,40 +158,19 @@ const RTL_WORD_REGEX_GLOBAL = /[\u0591-\u07FF\u200F\u202B\u202E\uFB1D-\uFDFD\uFE
 const LTR_WORD_REGEX_GLOBAL = /[A-Za-z\u00C0-\u024F\u1E00-\u1EFF]+/g;
 
 /**
- * Detects the dominant text direction of all user messages on the page.
- * Uses the platform adapter to get user messages (platform-agnostic).
+ * Detects the dominant text direction of the given user messages.
  *
+ * @param {Array<{text: string}>} messages — e.g. MessageStream.getMessages().
  * @returns {'rtl'|'ltr'} The dominant direction.
  */
-function detectTextDirection() {
+export function detectTextDirection(messages) {
   let rtl = 0, ltr = 0;
-
-  // Use the new architecture's canonical message stream if available
-  if (window.ThreadMapMessageStream && typeof window.ThreadMapMessageStream.getMessages === 'function') {
-    const messages = window.ThreadMapMessageStream.getMessages();
-    for (const msg of messages) {
-      const rm = msg.text.match(RTL_WORD_REGEX_GLOBAL);
-      const lm = msg.text.match(LTR_WORD_REGEX_GLOBAL);
-      rtl += rm ? rm.length : 0;
-      ltr += lm ? lm.length : 0;
-    }
-    return rtl > ltr ? 'rtl' : 'ltr';
-  }
-
-  // Backwards compatibility fallback
-  const platform = typeof detectPlatform === 'function' ? detectPlatform() : null;
-  const els = platform ? platform.getUserMessages() : [];
-
-  for (const el of els) {
-    // Try extractFirstLine for clean text, fallback to raw textContent for shadow DOM bypass
-    const text = extractFirstLine(el) || el.textContent || '';
+  for (const msg of messages || []) {
+    const text = msg?.text || '';
     const rm = text.match(RTL_WORD_REGEX_GLOBAL);
     const lm = text.match(LTR_WORD_REGEX_GLOBAL);
     rtl += rm ? rm.length : 0;
     ltr += lm ? lm.length : 0;
   }
-
   return rtl > ltr ? 'rtl' : 'ltr';
 }
-
-if (typeof module !== "undefined" && module.exports) { module.exports = { extractFirstLine, trimLabel, simpleHash, debounce, detectTextDirection }; }

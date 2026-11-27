@@ -6,7 +6,7 @@
  * sequences in a chat pattern (e.g., user -> assistant -> user).
  */
 
-window.ThreadMapStructureStrategy = {
+export const StructureStrategy = {
     name: 'StructureStrategy',
 
     /**
@@ -47,5 +47,3 @@ window.ThreadMapStructureStrategy = {
         return results;
     }
 };
-
-if (typeof module !== "undefined" && module.exports) { module.exports = { StructureStrategy: window.ThreadMapStructureStrategy }; }

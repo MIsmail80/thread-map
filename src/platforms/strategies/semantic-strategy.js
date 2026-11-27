@@ -5,7 +5,10 @@
  * Used for platforms that don't rely heavily on strict data attributes (like Gemini).
  */
 
-window.ThreadMapSemanticStrategy = {
+import { extractFirstLine } from '../../utils.js';
+
+
+export const SemanticStrategy = {
     name: 'SemanticStrategy',
 
     /**
@@ -20,7 +23,7 @@ window.ThreadMapSemanticStrategy = {
      * @returns {HTMLElement[]}
      */
     detect(candidateNodes, textExtractor) {
-        const extractText = textExtractor || window.extractFirstLine || ((el) => el.innerText);
+        const extractText = textExtractor || extractFirstLine;
         const results = [];
 
         // For this strategy, we usually need to iterate over known text containers.
@@ -70,5 +73,3 @@ window.ThreadMapSemanticStrategy = {
         return results;
     }
 };
-
-if (typeof module !== "undefined" && module.exports) { module.exports = { SemanticStrategy: window.ThreadMapSemanticStrategy }; }

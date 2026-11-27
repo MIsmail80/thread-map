@@ -18,6 +18,14 @@
  * ══════════════════════════════════════════════════════════
  */
 
+import { loadSettings, getSetting, getAllSettings, onSettingsChanged } from '../settings.js';
+import { trimLabel, debounce } from '../utils.js';
+import { eventBus } from '../core/event-bus.js';
+import { MessageStream } from '../core/message-stream.js';
+import { Observer } from '../observer/optimized-observer.js';
+import { detectPlatform } from '../platforms/platform-detector.js';
+import { createPanel, destroyPanel, renderTOC, addTOCItem, handleSettingChange } from '../ui/toc-ui.js';
+
 const INIT_DELAY_MS = 800;
 const MAX_INIT_RETRIES = 30;
 const RETRY_INTERVAL_MS = 500;
@@ -89,35 +97,29 @@ function main() {
         // Changes made outside this panel (e.g. the options page) arrive only via
         // storage.onChanged; apply the visual ones to the mounted panel live.
         // Re-applying a change the panel already made itself is idempotent.
-        if (isActive && typeof _handleSettingChange === 'function') {
+        if (isActive) {
             for (const key of LIVE_PANEL_SETTING_KEYS) {
-                if (settings[key] !== previous[key]) _handleSettingChange(key, settings[key]);
+                if (settings[key] !== previous[key]) handleSettingChange(key, settings[key]);
             }
         }
     });
 
     // A known message re-mounted with a new element (virtualized transcripts): re-bind its item.
-    window.ThreadMapEventBus.on('message-updated', (message) => {
+    eventBus.on('message-updated', (message) => {
         if (!isActive) return;
-        if (typeof addTOCItem === 'function') {
-            addTOCItem({ id: message.id, label: trimLabel(message.text), element: message.element });
-        }
+        addTOCItem({ id: message.id, label: _label(message), element: message.element });
     });
 
     // Register event bus listener for new messages
-    window.ThreadMapEventBus.on('message-added', (message) => {
+    eventBus.on('message-added', (message) => {
         if (!isActive) return;
         tocItemCount++;
-        const item = {
-            id: message.id,
-            label: trimLabel(message.text),
-            element: message.element
-        };
-        // Use addTOCItem for incremental updates
-        if (typeof addTOCItem === 'function') {
-            addTOCItem(item, tocItemCount);
-        }
+        addTOCItem({ id: message.id, label: _label(message), element: message.element }, tocItemCount);
     });
+}
+
+function _label(message) {
+    return trimLabel(message.text, getSetting('labelMaxLength'));
 }
 
 function _tryInit(attempt) {
@@ -191,19 +193,19 @@ function _activate(chatId) {
     isActive = true;
     tocItemCount = 0;
 
-    createPanel(currentPlatform);
+    createPanel(currentPlatform, { onRefresh: refreshTOC });
 
     // Initialize Message Stream
-    window.ThreadMapMessageStream.init(currentPlatform);
+    MessageStream.init(currentPlatform);
 
     // Pre-clear TOC before full rescan populates it
     renderTOC([]);
 
     // Rescan existing messages, which will emit 'message-added' events
-    window.ThreadMapMessageStream.fullRescan();
+    MessageStream.fullRescan();
 
     // Start targeted observer for new messages
-    window.ThreadMapObserver.start(currentPlatform);
+    Observer.start(currentPlatform);
 }
 
 function refreshTOC() {
@@ -217,21 +219,19 @@ function refreshTOC() {
     renderTOC([]);
 
     // Reset stream state to clear seen messages
-    window.ThreadMapMessageStream.reset();
+    MessageStream.reset();
 
     // Re-scan and emit everything again
-    window.ThreadMapMessageStream.fullRescan();
+    MessageStream.fullRescan();
 }
 
 function _teardown() {
     _stopWaitingForFirstMessage();
-    window.ThreadMapObserver.stop();
+    Observer.stop();
     destroyPanel();
 
     // Clear state
-    if (window.ThreadMapMessageStream) {
-        window.ThreadMapMessageStream.reset();
-    }
+    MessageStream.reset();
 
     isActive = false;
     currentChatId = null;
@@ -299,7 +299,7 @@ function _conversationReplacedInPlace() {
         _clearedTicks = 0;
         return false;
     }
-    const tracked = window.ThreadMapMessageStream.getMessages();
+    const tracked = MessageStream.getMessages();
     const cleared = tracked.length > 0 &&
         tracked.every(m => !m.element.isConnected) &&
         currentPlatform.getUserMessages().length === 0;

@@ -4,7 +4,7 @@
  * Describes each platform's DOM characteristics to guide the Detection Strategy Pipeline.
  */
 
-window.ThreadMapPlatformCapabilities = {
+export const PlatformCapabilities = {
     chatgpt: {
         roleAttributes: true,
         stableIds: true,

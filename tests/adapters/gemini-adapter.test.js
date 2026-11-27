@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { GeminiAdapter } from '../../platforms/gemini.js';
+import { GeminiAdapter } from '../../src/platforms/gemini.js';
 import fs from 'fs';
 import path from 'path';
 
@@ -11,30 +11,6 @@ describe('GeminiAdapter', () => {
         const html = fs.readFileSync(htmlPath, 'utf-8');
         document.body.innerHTML = html;
         doc = document;
-
-        // Mock text extractor ignoring screen readers typical for gemini
-        global.extractFirstLine = (el) => {
-            const clone = el.cloneNode(true);
-            clone.querySelectorAll('.sr-only, .visually-hidden').forEach(n => n.remove());
-            return clone.textContent.trim();
-        };
-
-        global.window.ThreadMapMessageNormalizer = {
-            normalize: (el, adapter, role) => ({
-                id: 'synthetic-hash',
-                role: role,
-                text: adapter.getMessageText(el),
-                element: el,
-                platform: adapter.name.toLowerCase()
-            })
-        };
-        global.simpleHash = () => 'hash789';
-    });
-
-    afterEach(() => {
-        delete global.extractFirstLine;
-        delete global.window.ThreadMapMessageNormalizer;
-        delete global.simpleHash;
     });
 
     describe('getUserMessages & processAddedNodes', () => {
@@ -50,7 +26,7 @@ describe('GeminiAdapter', () => {
             expect(msgs[0].platform).toBe('gemini');
             expect(msgs[0].role).toBe('user');
 
-            // Ensures "You said:" was bypassed functionally by the text extractor mock
+            // The sibling screen-reader "You said" label must not leak into the label
             expect(msgs[0].text).toContain('What is the capital of France?');
             expect(msgs[0].text).not.toContain('You said');
         });

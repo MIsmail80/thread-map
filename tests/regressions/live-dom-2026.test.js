@@ -3,13 +3,13 @@
  * in a real Chrome session; fixtures below are trimmed copies of that markup).
  * Unlike the adapter tests, these use the real extractFirstLine and RoleStrategy.
  */
-import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
-import { extractFirstLine, simpleHash } from '../../utils.js';
-import '../../platforms/strategies/role-strategy.js';
-import { ChatGPTAdapter } from '../../platforms/chatgpt.js';
-import { GeminiAdapter } from '../../platforms/gemini.js';
-import { MessageStream } from '../../core/message-stream.js';
-import { ClaudeAdapter } from '../../platforms/claude.js';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { extractFirstLine } from '../../src/utils.js';
+import { eventBus } from '../../src/core/event-bus.js';
+import { ChatGPTAdapter } from '../../src/platforms/chatgpt.js';
+import { GeminiAdapter } from '../../src/platforms/gemini.js';
+import { MessageStream } from '../../src/core/message-stream.js';
+import { ClaudeAdapter } from '../../src/platforms/claude.js';
 
 // ChatGPT signed-out transcript markup (classes stripped)
 const CHATGPT_2026 = `
@@ -67,14 +67,7 @@ const geminiTurn = (n, lines) => `
   </div>
 </user-query-content></span></user-query>`;
 
-beforeAll(() => {
-    global.extractFirstLine = extractFirstLine;
-    global.simpleHash = simpleHash;
-});
-afterAll(() => {
-    delete global.extractFirstLine;
-    delete global.simpleHash;
-});
+afterEach(() => vi.restoreAllMocks());
 
 describe('extractFirstLine (live markup)', () => {
     it('drops Gemini cdk-visually-hidden "You said …" heading instead of duplicating the prompt', () => {
@@ -236,7 +229,7 @@ describe('Gemini adapter (2026 user-query markup)', () => {
 describe('MessageStream re-mount handling', () => {
     it('emits message-updated when a known id re-appears with a new element after the old one detached', () => {
         const events = [];
-        global.window.ThreadMapEventBus = { emit: (name, m) => events.push([name, m.id]) };
+        vi.spyOn(eventBus, 'emit').mockImplementation((name, m) => events.push([name, m.id]));
         MessageStream.reset();
         const first = document.createElement('div'); document.body.appendChild(first);
         MessageStream._handleNewMessage({ id: 'a', text: 'x', element: first });
@@ -248,25 +241,23 @@ describe('MessageStream re-mount handling', () => {
         expect(events).toEqual([['message-added', 'a'], ['message-updated', 'a']]);
         expect(MessageStream.getMessages()[0].element).toBe(second);
         MessageStream.reset();
-        delete global.window.ThreadMapEventBus;
     });
 });
 
 describe('MessageStream detached elements', () => {
     it('ignores a message whose element is already unmounted', () => {
         const events = [];
-        global.window.ThreadMapEventBus = { emit: (name, m) => events.push([name, m.id]) };
+        vi.spyOn(eventBus, 'emit').mockImplementation((name, m) => events.push([name, m.id]));
         MessageStream.reset();
         MessageStream._handleNewMessage({ id: 'gone', text: 'x', element: document.createElement('div') });
         expect(events).toEqual([]);
         expect(MessageStream.getMessages()).toEqual([]);
-        delete global.window.ThreadMapEventBus;
     });
 });
 
 describe('MessageStream.getMessages', () => {
     it('returns emitted messages and clears on reset', () => {
-        global.window.ThreadMapEventBus = { emit: () => {} };
+        vi.spyOn(eventBus, 'emit').mockImplementation(() => {});
         MessageStream.reset();
         MessageStream._handleNewMessage({ id: 'a', text: 'x' });
         MessageStream._handleNewMessage({ id: 'a', text: 'x' });
@@ -274,6 +265,5 @@ describe('MessageStream.getMessages', () => {
         expect(MessageStream.getMessages().map(m => m.id)).toEqual(['a', 'b']);
         MessageStream.reset();
         expect(MessageStream.getMessages()).toEqual([]);
-        delete global.window.ThreadMapEventBus;
     });
 });

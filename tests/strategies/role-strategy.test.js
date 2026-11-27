@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { RoleStrategy } from '../../platforms/strategies/role-strategy.js';
+import { RoleStrategy } from '../../src/platforms/strategies/role-strategy.js';
 import fs from 'fs';
 import path from 'path';
 

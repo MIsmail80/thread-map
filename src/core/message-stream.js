@@ -6,7 +6,11 @@
  * It manages the stream of new canonical messages and emits them via the Event Bus.
  */
 
-window.ThreadMapMessageStream = {
+import { eventBus } from './event-bus.js';
+import { MessageNormalizer } from './message-normalizer.js';
+
+
+export const MessageStream = {
     _seenMessageIds: new Set(),
     _messages: [],
     _platformAdapter: null,
@@ -45,7 +49,7 @@ window.ThreadMapMessageStream = {
 
         const rawElements = this._platformAdapter.getUserMessages();
         const normalizedMessages = rawElements
-            .map(el => window.ThreadMapMessageNormalizer.normalize(el, this._platformAdapter, "user"))
+            .map(el => MessageNormalizer.normalize(el, this._platformAdapter, "user"))
             .filter(msg => msg !== null);
 
         for (const message of normalizedMessages) {
@@ -66,7 +70,7 @@ window.ThreadMapMessageStream = {
         if (!this._seenMessageIds.has(message.id)) {
             this._seenMessageIds.add(message.id);
             this._messages.push(message);
-            window.ThreadMapEventBus.emit("message-added", message);
+            eventBus.emit("message-added", message);
             return;
         }
 
@@ -77,7 +81,7 @@ window.ThreadMapMessageStream = {
         const known = idx >= 0 ? this._messages[idx] : null;
         if (known && known.element !== message.element && !known.element.isConnected) {
             this._messages[idx] = message;
-            window.ThreadMapEventBus.emit("message-updated", message);
+            eventBus.emit("message-updated", message);
         }
     },
 
@@ -98,5 +102,3 @@ window.ThreadMapMessageStream = {
         return this._messages.slice();
     }
 };
-
-if (typeof module !== "undefined" && module.exports) { module.exports = { MessageStream: window.ThreadMapMessageStream }; }

@@ -6,24 +6,14 @@
  * to any open ChatGPT tabs via chrome.storage.onChanged.
  */
 
-const SETTINGS_STORAGE_KEY = 'threadMapSettings';
-
-const DEFAULTS = {
-    enabled: true,
-    highlightOnScroll: true,
-    themeMode: 'auto',
-    autoDetectDirection: true,
-    labelMaxLength: 60,
-    autoOpenPanel: false,
-    panelPosition: 'right',
-    panelWidth: 280,
-};
-
-// Toggle settings (checkbox)
-const TOGGLE_KEYS = ['enabled', 'highlightOnScroll', 'autoDetectDirection', 'autoOpenPanel'];
-
-// Select settings (dropdown)
-const SELECT_KEYS = ['themeMode', 'labelMaxLength', 'panelPosition', 'panelWidth'];
+import {
+    SETTINGS_DEFAULTS as DEFAULTS,
+    SETTINGS_STORAGE_KEY,
+    TOGGLE_KEYS,
+    SELECT_KEYS,
+    NUMERIC_KEYS,
+    getVersion,
+} from '../shared/settings-schema.js';
 
 /**
  * Load settings from storage and populate the UI.
@@ -47,12 +37,7 @@ function init() {
         // Show version
         const versionEl = document.getElementById('version-display');
         if (versionEl) {
-            try {
-                const manifest = chrome.runtime.getManifest();
-                versionEl.textContent = 'Thread Map v' + manifest.version;
-            } catch (e) {
-                versionEl.textContent = 'Thread Map v1.0.0';
-            }
+            versionEl.textContent = 'Thread Map v' + getVersion();
         }
     });
 }
@@ -86,7 +71,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (el) {
             el.addEventListener('change', () => {
                 let val = el.value;
-                if (key === 'labelMaxLength' || key === 'panelWidth') val = parseInt(val, 10);
+                if (NUMERIC_KEYS.includes(key)) val = parseInt(val, 10);
                 saveSetting(key, val);
             });
         }

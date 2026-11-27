@@ -2,9 +2,12 @@
  * claude.js — Claude platform adapter for ThreadMap
  */
 
-window.ThreadMapPlatforms = window.ThreadMapPlatforms || {};
+import { MessageNormalizer } from '../core/message-normalizer.js';
+import { extractFirstLine } from '../utils.js';
+import { RoleStrategy } from './strategies/role-strategy.js';
 
-window.ThreadMapPlatforms.claude = {
+
+export const ClaudeAdapter = {
     name: 'Claude',
     capabilities: {},
 
@@ -21,7 +24,7 @@ window.ThreadMapPlatforms.claude = {
         const rawMessages = this._runStrategies(candidateElements);
 
         return rawMessages
-            .map(el => window.ThreadMapMessageNormalizer.normalize(el, this, "user"))
+            .map(el => MessageNormalizer.normalize(el, this, "user"))
             .filter(Boolean);
     },
 
@@ -49,7 +52,7 @@ window.ThreadMapPlatforms.claude = {
 
         // 2. Try generic role attributes if nothing found (Claude usually has specific ones above)
         if (messages.length === 0 && this.capabilities.roleAttributes) {
-            const roleMatches = window.ThreadMapRoleStrategy.detect(candidateElements);
+            const roleMatches = RoleStrategy.detect(candidateElements);
             messages.push(...roleMatches);
         }
 
@@ -144,5 +147,3 @@ window.ThreadMapPlatforms.claude = {
         return 'Start asking Claude something.';
     }
 };
-
-if (typeof module !== "undefined" && module.exports) { module.exports = { ClaudeAdapter: window.ThreadMapPlatforms.claude }; }

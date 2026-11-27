@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { ChatGPTAdapter } from '../../platforms/chatgpt.js';
+import { ChatGPTAdapter } from '../../src/platforms/chatgpt.js';
 import fs from 'fs';
 import path from 'path';
 
@@ -11,42 +11,28 @@ describe('ChatGPTAdapter', () => {
         const html = fs.readFileSync(htmlPath, 'utf-8');
         document.body.innerHTML = html;
         doc = document;
-
-        global.window.ThreadMapRoleStrategy = {
-            detect: vi.fn().mockReturnValue([doc.querySelector('.user-message')])
-        };
-        global.window.ThreadMapMessageNormalizer = {
-            normalize: vi.fn().mockReturnValue({ id: '1', role: 'user', text: 'mock' })
-        };
-        global.extractFirstLine = (el) => el.textContent.trim();
-    });
-
-    afterEach(() => {
-        delete global.window.ThreadMapRoleStrategy;
-        delete global.window.ThreadMapMessageNormalizer;
-        delete global.extractFirstLine;
     });
 
     describe('getUserMessages', () => {
-        it('calls the RoleStrategy internally', () => {
-            // Configure adapter to use role attributes
+        it('finds every legacy user message (role selectors) and no assistant message', () => {
             ChatGPTAdapter.capabilities = { roleAttributes: true };
-
             const msgs = ChatGPTAdapter.getUserMessages();
-
-            // Strategy mocked to return 1 element
-            expect(global.window.ThreadMapRoleStrategy.detect).toHaveBeenCalled();
-            expect(msgs.length).toBe(1);
+            expect(msgs.length).toBe(4);
+            expect(msgs.every(m => m.classList.contains('user-message'))).toBe(true);
         });
     });
 
     describe('processAddedNodes', () => {
-        it('uses normalizer on matched elements', () => {
+        it('normalizes matched elements into messages with first-line labels', () => {
             ChatGPTAdapter.capabilities = { roleAttributes: true };
             const normalized = ChatGPTAdapter.processAddedNodes([doc.body]);
-
-            expect(global.window.ThreadMapMessageNormalizer.normalize).toHaveBeenCalled();
-            expect(normalized.length).toBe(1);
+            expect(normalized.map(m => m.text)).toEqual([
+                'Could you write a simple Python script to fetch data from an API?',
+                expect.stringMatching(/^1234567890/),
+                'Now explain it to me.',
+                'مرحبا كيف حالك؟',
+            ]);
+            expect(normalized.every(m => m.role === 'user' && m.platform === 'chatgpt')).toBe(true);
         });
     });
 });

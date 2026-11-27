@@ -8,7 +8,11 @@
  *   - Attach original DOM element (scroll target)
  */
 
-window.ThreadMapMessageNormalizer = {
+import { MessageModel } from '../models/message-model.js';
+import { simpleHash } from '../utils.js';
+
+
+export const MessageNormalizer = {
     /**
      * Converts a raw DOM element into a Canonical Message Model.
      * 
@@ -29,14 +33,14 @@ window.ThreadMapMessageNormalizer = {
         if (!id) {
             // Synthetic fallback: hash of the first 100 characters of the text
             const textToHash = text.slice(0, 100);
-            id = 'synthetic-' + (typeof simpleHash === 'function' ? simpleHash(textToHash) : textToHash.length);
+            id = 'synthetic-' + simpleHash(textToHash);
         }
 
         // Determine scroll target (fallback to element itself)
         const scrollTarget = platformAdapter.getScrollTarget(element) || element;
 
         try {
-            const message = new window.ThreadMapMessageModel({
+            const message = new MessageModel({
                 id: id,
                 text: text,
                 element: scrollTarget,
@@ -51,5 +55,3 @@ window.ThreadMapMessageNormalizer = {
         }
     }
 };
-
-if (typeof module !== "undefined" && module.exports) { module.exports = { MessageNormalizer: window.ThreadMapMessageNormalizer }; }

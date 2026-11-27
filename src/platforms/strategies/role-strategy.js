@@ -5,7 +5,7 @@
  * Ideal for platforms like ChatGPT and Claude that use distinct attributes.
  */
 
-window.ThreadMapRoleStrategy = {
+export const RoleStrategy = {
     name: 'RoleStrategy',
 
     /**
@@ -47,5 +47,3 @@ window.ThreadMapRoleStrategy = {
         return Array.from(new Set(results));
     }
 };
-
-if (typeof module !== "undefined" && module.exports) { module.exports = { RoleStrategy: window.ThreadMapRoleStrategy }; }

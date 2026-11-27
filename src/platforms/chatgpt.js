@@ -2,9 +2,12 @@
  * chatgpt.js — ChatGPT platform adapter for ThreadMap
  */
 
-window.ThreadMapPlatforms = window.ThreadMapPlatforms || {};
+import { MessageNormalizer } from '../core/message-normalizer.js';
+import { extractFirstLine } from '../utils.js';
+import { RoleStrategy } from './strategies/role-strategy.js';
 
-window.ThreadMapPlatforms.chatgpt = {
+
+export const ChatGPTAdapter = {
     name: 'ChatGPT',
     capabilities: {}, // Injected by detector
 
@@ -28,7 +31,7 @@ window.ThreadMapPlatforms.chatgpt = {
         const rawMessages = this._runStrategies(candidateElements);
 
         return rawMessages
-            .map(el => window.ThreadMapMessageNormalizer.normalize(el, this, "user"))
+            .map(el => MessageNormalizer.normalize(el, this, "user"))
             .filter(Boolean);
     },
 
@@ -36,7 +39,7 @@ window.ThreadMapPlatforms.chatgpt = {
     _runStrategies(candidateElements) {
         let messages = [];
         if (this.capabilities.roleAttributes) {
-            messages = window.ThreadMapRoleStrategy.detect(candidateElements);
+            messages = RoleStrategy.detect(candidateElements);
         }
 
         // 2026 markup (both signed-in and signed-out variants) marks every user prompt
@@ -120,5 +123,3 @@ window.ThreadMapPlatforms.chatgpt = {
         return 'Start asking ChatGPT something.';
     }
 };
-
-if (typeof module !== "undefined" && module.exports) { module.exports = { ChatGPTAdapter: window.ThreadMapPlatforms.chatgpt }; }

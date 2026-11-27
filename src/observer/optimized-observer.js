@@ -6,7 +6,12 @@
  * Emits added nodes to the Message Stream.
  */
 
-window.ThreadMapObserver = {
+import { MessageStream } from '../core/message-stream.js';
+import { eventBus } from '../core/event-bus.js';
+import { debounce } from '../utils.js';
+
+
+export const Observer = {
     _observer: null,
     _platformAdapter: null,
     _fallbackTimerId: null,
@@ -30,10 +35,10 @@ window.ThreadMapObserver = {
         let accumulatedNodes = [];
 
         const processAccumulated = () => {
-            if (window.ThreadMapMessageStream && accumulatedNodes.length > 0) {
+            if (accumulatedNodes.length > 0) {
                 const nodesToProcess = [...accumulatedNodes];
                 accumulatedNodes = [];
-                window.ThreadMapMessageStream.processNodes(nodesToProcess);
+                MessageStream.processNodes(nodesToProcess);
             }
         };
 
@@ -45,7 +50,7 @@ window.ThreadMapObserver = {
             this._maxWaitTimerId = null;
             processAccumulated();
         };
-        const debounced = (typeof debounce === 'function') ? debounce(flush, this._debounceMs) : flush;
+        const debounced = debounce(flush, this._debounceMs);
         const debounceProcess = () => {
             debounced();
             if (!this._maxWaitTimerId) this._maxWaitTimerId = setTimeout(flush, this._maxWaitMs);
@@ -98,12 +103,10 @@ window.ThreadMapObserver = {
         // If no messages are processed within 10 seconds of starting the observer,
         // and there are zero messages in the stream, warn.
         this._fallbackTimerId = setTimeout(() => {
-            if (window.ThreadMapMessageStream && window.ThreadMapMessageStream._seenMessageIds.size === 0) {
+            if (MessageStream._seenMessageIds.size === 0) {
                 console.warn("ThreadMap: message detection failed. The DOM may have changed or the conversation is empty.");
                 // Optionally emit a diagnostic event here
-                if (window.ThreadMapEventBus) {
-                    window.ThreadMapEventBus.emit("diagnostic", { type: 'detection_failed' });
-                }
+                eventBus.emit("diagnostic", { type: 'detection_failed' });
             }
         }, 10000);
     },
