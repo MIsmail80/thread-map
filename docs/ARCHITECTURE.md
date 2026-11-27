@@ -10,6 +10,7 @@ options.html, styles.css, icons/
 scripts/
   build.mjs              esbuild → dist/ (content.js, options.js + static files)
   esbuild-shared.mjs     shared options; ?raw / ?inline asset imports
+  package.mjs            verifies dist/ and writes release/thread-map-<version>.zip (Web Store upload)
 src/
   content/index.js       entry: lifecycle, init retries, SPA navigation, orphan shutdown
   content/debug-hook.js  globalThis.__threadMap in the isolated world (live harness)

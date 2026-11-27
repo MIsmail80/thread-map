@@ -1,9 +1,35 @@
-node_modules
+# Dependencies
+node_modules/
+
+# Build output (regenerate with `npm run build` / `npm run package`)
+dist/
+release/
+*.zip
+*.crx
+
+# Extension signing key: never commit
+*.pem
+
+# Test, tool and cache output
+coverage/
+.vite/
+.vitest/
+.cache/
+.eslintcache
+*.tsbuildinfo
+*.log
+npm-debug.log*
+
+# Environment and local tooling
+.env
+.env.*
+.vscode/
+.idea/
+.agent/
+artifacts/
+
+# OS files
 .DS_Store
 Thumbs.db
-.env
-.vscode
-artifacts
-.agent
-/artfacts
-dist/
+*.swp
+*~

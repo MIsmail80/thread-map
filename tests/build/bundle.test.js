@@ -39,6 +39,11 @@ describe('content bundle', () => {
         expect(manifest.content_scripts[0].js).toEqual(['content.js']);
     });
 
+    it('embeds no absolute build-machine paths', () => {
+        expect(contentCode).not.toContain(root);
+        expect(contentCode).not.toMatch(/\/home\/|\/Users\/|[A-Z]:\\\\/);
+    });
+
     it('defines no page-level globals', () => {
         // An IIFE bundle keeps every top-level binding private.
         expect(contentCode.trimStart().startsWith('(() => {')).toBe(true);

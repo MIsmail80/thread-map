@@ -86,8 +86,12 @@ npm run build      # bundle into dist/ (load this folder unpacked)
 npm run watch      # rebuild on change
 npm test           # unit, regression and bundle tests (vitest + jsdom)
 npm run check      # tests + build
+npm run package    # build + verify + release/thread-map-<version>.zip for the Chrome Web Store
 npm run e2e        # live harness against your own signed-in Chrome (see docs/E2E-CHECKLIST.md)
 ```
+
+### Publishing
+Run `npm run package` and upload `release/thread-map-<version>.zip` in the Chrome Web Store Developer Dashboard. The ZIP is `dist/` with `manifest.json` at its root, and contains no sources or tests. Bump `version` in `manifest.json` (and `package.json`) before each new upload.
 
 ---
 
